@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pose Mode Guide — Animate the Stickman Without Redrawing</title>
+<meta name="description" content="ToonMint pose mode guide: drag the stickman's joints, use inverse kinematics, set pose keyframes and let automatic in-betweening do the movement.">
+<link rel="canonical" href="https://toonmint.pages.dev/pose-mode/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="ToonMint">
+<meta property="og:title" content="Pose Mode Guide — Animate the Stickman Without Redrawing">
+<meta property="og:description" content="ToonMint pose mode guide: drag the stickman's joints, use inverse kinematics, set pose keyframes and let automatic in-betweening do the movement.">
+<meta property="og:url" content="https://toonmint.pages.dev/pose-mode/">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="../"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#FF3D00"/><circle cx="16" cy="10" r="3.4" fill="#fff"/><path d="M16 13v6M16 15l-5 3M16 15l5 3M16 19l-4 6M16 19l4 6" stroke="#fff" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg><span>Toon<strong>Mint</strong></span></a>
+  <nav><a href="../">Studio</a><a href="../how-it-works/">How it works</a><a href="../pose-mode/">Pose mode</a><a href="../export-guide/">Export guide</a><a href="../privacy/">Privacy</a></nav>
+</header>
+<main class="page">
+<h1>Pose mode: animate by posing, not redrawing</h1>
+<p>Pose mode is the fastest way to make a character move in ToonMint. Instead of drawing the stickman again on every frame, you pose it at a few key moments and the studio interpolates every joint between those poses.</p>
+<h2>How to use it</h2>
+<ol>
+<li>Add a stickman from the <strong>Objects &amp; poses</strong> panel (or load the <em>Stickman wave</em> demo).</li>
+<li>Select the stickman and tick <strong>Pose mode</strong>.</li>
+<li>White handles appear on its joints. Drag a <strong>hand</strong> or <strong>foot</strong> and the elbow/knee bends automatically — this is two-bone inverse kinematics, the same maths games use.</li>
+<li>Drag the <strong>head</strong> to lean the torso, the <strong>elbows/knees</strong> to aim a limb's first segment, and the orange <strong>hip</strong> handle to move the whole body.</li>
+<li>Posing writes a keyframe on the current frame automatically. Jump to a later frame, pose again, and press Play — the stickman tweens between your poses.</li>
+</ol>
+<h2>Tips</h2>
+<ul>
+<li>Choose an easing on the earlier keyframe: <em>easeInOutQuad</em> for natural starts and stops, <em>easeOutBack</em> for a cartoon pop, <em>easeOutBounce</em> for drops.</li>
+<li>Small pose changes on close frames read as fidgeting and life; big changes on wide frames read as action.</li>
+<li>Combine pose mode with frame-by-frame drawing on another layer — effects, props and backgrounds drawn by hand, character moved by poses.</li>
+<li>Scale and move the whole stickman with the Move tool and the Scale slider; keyframes remember those too.</li>
+</ul>
+<p>Open the <a href="../">studio</a> and load the wave demo to see a finished pose animation.</p>
+</main>
+<footer><p><strong>ToonMint</strong> — free 2D animation studio. Everything runs on your device; nothing is uploaded.</p></footer>
+</body>
+</html>

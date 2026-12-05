@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How ToonMint Works — Frames, Layers, Keyframes Explained</title>
+<meta name="description" content="How ToonMint works: frame-by-frame drawing with onion skin, layers, keyframes and automatic in-betweening, pose mode, music and export — all in your browser.">
+<link rel="canonical" href="https://toonmint.pages.dev/how-it-works/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="ToonMint">
+<meta property="og:title" content="How ToonMint Works — Frames, Layers, Keyframes Explained">
+<meta property="og:description" content="How ToonMint works: frame-by-frame drawing with onion skin, layers, keyframes and automatic in-betweening, pose mode, music and export — all in your browser.">
+<meta property="og:url" content="https://toonmint.pages.dev/how-it-works/">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="../"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#FF3D00"/><circle cx="16" cy="10" r="3.4" fill="#fff"/><path d="M16 13v6M16 15l-5 3M16 15l5 3M16 19l-4 6M16 19l4 6" stroke="#fff" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg><span>Toon<strong>Mint</strong></span></a>
+  <nav><a href="../">Studio</a><a href="../how-it-works/">How it works</a><a href="../pose-mode/">Pose mode</a><a href="../export-guide/">Export guide</a><a href="../privacy/">Privacy</a></nav>
+</header>
+<main class="page">
+<h1>How ToonMint works</h1>
+<p>ToonMint is a complete 2D animation studio that runs in this browser tab. There is no server and no account: your drawings, poses and projects live on your own device and are autosaved there (in your browser's IndexedDB) as you work.</p>
+<h2>Two ways to animate</h2>
+<p><strong>Frame by frame.</strong> Draw on a frame, add another frame, draw again. Turn on <em>onion skin</em> to see the previous (and next) frame ghosted under your drawing so motion stays smooth. Each frame has a <em>hold</em> — how many ticks (1/FPS each) it stays on screen — so a held drawing and fast action can mix in one timeline.</p>
+<p><strong>Keyframes and in-betweens.</strong> Objects — shapes, text, speech bubbles and the stickman — don't need redrawing. Put an object somewhere on frame 1, set a keyframe, move to frame 8, move the object, set another keyframe. ToonMint generates every frame between automatically, with the easing you choose (linear, smooth, bounce, back…). This is called tweening, and it is how most quick story animations are made.</p>
+<h2>Layers</h2>
+<p>Every frame is a stack of layers: a Background layer for scenery, a Character layer, a Foreground layer — and you can add more. Drawings live on one layer of one frame; objects live on a layer across the whole timeline. Hide, lock or fade any layer.</p>
+<h2>Pose mode</h2>
+<p>The built-in stickman is a jointed rig. In <a href="../pose-mode/">pose mode</a> you drag its hands, feet, knees, elbows and head; two-bone inverse kinematics bends the limbs naturally. Pose it one way on frame 1 and another way on frame 8 and it moves between the poses on its own.</p>
+<h2>Music and export</h2>
+<p>Add a built-in Kevin MacLeod track (CC BY 4.0) or your own audio file; it plays in sync with the preview and is mixed into MP4 exports. When you export, your frames are rendered and encoded on your device with FFmpeg.wasm — see the <a href="../export-guide/">export guide</a> for formats and honest limits.</p>
+<h2>Your files never leave your device</h2>
+<p>Nothing is uploaded — there is nowhere to upload to. Read the <a href="../privacy/">privacy page</a> for exactly what is stored where.</p>
+</main>
+<footer><p><strong>ToonMint</strong> — free 2D animation studio. Everything runs on your device; nothing is uploaded.</p></footer>
+</body>
+</html>

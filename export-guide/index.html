@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Export Guide — MP4, GIF and PNG from ToonMint</title>
+<meta name="description" content="How ToonMint exports work: MP4 with music via FFmpeg.wasm, GIF with an optimised palette, PNG sprite sheets and single frames — plus honest device limits.">
+<link rel="canonical" href="https://toonmint.pages.dev/export-guide/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="ToonMint">
+<meta property="og:title" content="Export Guide — MP4, GIF and PNG from ToonMint">
+<meta property="og:description" content="How ToonMint exports work: MP4 with music via FFmpeg.wasm, GIF with an optimised palette, PNG sprite sheets and single frames — plus honest device limits.">
+<meta property="og:url" content="https://toonmint.pages.dev/export-guide/">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="../"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#FF3D00"/><circle cx="16" cy="10" r="3.4" fill="#fff"/><path d="M16 13v6M16 15l-5 3M16 15l5 3M16 19l-4 6M16 19l4 6" stroke="#fff" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg><span>Toon<strong>Mint</strong></span></a>
+  <nav><a href="../">Studio</a><a href="../how-it-works/">How it works</a><a href="../pose-mode/">Pose mode</a><a href="../export-guide/">Export guide</a><a href="../privacy/">Privacy</a></nav>
+</header>
+<main class="page">
+<h1>Export guide</h1>
+<p>Exports are rendered and encoded <strong>on your device</strong> by FFmpeg.wasm, which your browser downloads once (~32 MB) the first time you export and caches after that. Nothing is sent to a server.</p>
+<h2>MP4</h2>
+<p>The full timeline is rendered frame by frame at your project's FPS and encoded as H.264 MP4 (with a MPEG-4 fallback if a browser build refuses H.264). If you added a music track — built-in or your own file — it is mixed in as AAC audio, trimmed to the animation's length. Resolution matches your stage preset: 1280×720, 720×1280 or 720×720.</p>
+<h2>GIF</h2>
+<p>GIF export builds an optimised colour palette from your actual frames first (two-pass palette generation), then encodes with Bayer dithering — much cleaner colours than a naive GIF. GIFs have no sound and grow large quickly; keep them short.</p>
+<h2>PNG</h2>
+<p><strong>Sprite sheet</strong> downloads every frame as one grid PNG — handy for game engines and thumbnails. <strong>PNG this frame</strong> downloads the current frame at full resolution (with transparency if your project background is set to transparent).</p>
+<h2>Honest limits</h2>
+<ul>
+<li>One export can render at most <strong>3,600 frames</strong> (5 minutes at 12 FPS). Longer pieces should be exported in parts and joined in a video editor such as CutMint.</li>
+<li>Rendering happens in your browser tab: big stages and long timelines are slow on weak phones, and closing the tab stops the render. A progress bar and a cancel button are always shown.</li>
+<li>Transparent backgrounds export as transparent PNGs; MP4 has no alpha channel, so transparent areas become black in MP4.</li>
+<li>Your project (drawings, poses, settings) autosaves on this device. The music <em>file</em> you picked is also kept on-device for restore; built-in tracks stream from the site itself.</li>
+</ul>
+</main>
+<footer><p><strong>ToonMint</strong> — free 2D animation studio. Everything runs on your device; nothing is uploaded.</p></footer>
+</body>
+</html>
