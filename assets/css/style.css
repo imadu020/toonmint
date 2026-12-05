@@ -90,3 +90,16 @@ input[type=range]{accent-color:var(--accent)}
   .side-col{grid-column:1 / -1}
   .hero h1{font-size:24px}
 }
+
+/* fleet directory */
+.fleet-dir{max-width:1180px;margin:26px auto 0;padding:0 20px}
+.fleet-dir h2{font-size:22px;margin:0 0 4px}
+.fleet-note{color:var(--muted);font-size:14px;margin:0}
+.fleet-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin:12px 0 8px}
+.fleet-group{border:2px solid var(--line);border-radius:10px;padding:10px 14px;background:#fff}
+.fleet-group h3{margin:.2em 0 .45em;color:var(--accent-dark);font-size:15px}
+.fleet-group ul{list-style:none;margin:0;padding:0}
+.fleet-group li{margin:.32em 0;font-size:13.5px;line-height:1.45}
+.fleet-group a{color:var(--ink);text-decoration:none}
+.fleet-group a strong{color:var(--accent-dark)}
+.fleet-group a:hover{text-decoration:underline}
