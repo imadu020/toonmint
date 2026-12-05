@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ToonMint — Free Online 2D Animation Studio (No Sign-Up)</title>
+<meta name="description" content="ToonMint is a free 2D animation studio that runs entirely in your browser: draw frame by frame with onion skin, pose a stickman and let it tween between poses, add music, and export MP4 or GIF. No sign-up, nothing is uploaded.">
+<link rel="canonical" href="https://toonmint.pages.dev/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ToonMint">
+<meta property="og:title" content="ToonMint — Free Online 2D Animation Studio">
+<meta property="og:description" content="Draw frame-by-frame animation, pose a stickman and auto-tween the in-betweens, add music, export MP4/GIF. Free, no sign-up, files never leave your device.">
+<meta property="og:url" content="https://toonmint.pages.dev/">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/style.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"ToonMint","url":"https://toonmint.pages.dev/","applicationCategory":"MultimediaApplication","operatingSystem":"Any (web browser)","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"Free client-side 2D animation studio: frame-by-frame drawing with onion skin, layers, a poseable stickman rig with automatic in-between tweening, keyframed shapes/text/speech bubbles, music tracks, and MP4/GIF/PNG export. All processing happens locally on the user's device; nothing is uploaded."}
+</script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="./">
+    <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#FF3D00"/><circle cx="16" cy="10" r="3.4" fill="#fff"/><path d="M16 13v6M16 15l-5 3M16 15l5 3M16 19l-4 6M16 19l4 6" stroke="#fff" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>
+    <span>Toon<strong>Mint</strong></span>
+  </a>
+  <nav>
+    <a href="how-it-works/">How it works</a>
+    <a href="pose-mode/">Pose mode</a>
+    <a href="export-guide/">Export guide</a>
+    <a href="privacy/">Privacy</a>
+    <button id="btnNew" class="btn ghost" type="button">New project</button>
+  </nav>
+</header>
+
+<section class="hero">
+  <h1>An animation studio in your browser — <span class="accent">draw it, pose it, export it</span></h1>
+  <p class="sub">Draw frame by frame with onion skin, or pose the built-in stickman at two moments and let ToonMint generate the in-betweens. Add music, speech bubbles and titles, then export an MP4 or GIF. Everything runs on your device.</p>
+  <div class="badges">
+    <span>✓ Free</span><span>✓ No sign-up</span><span>✓ Nothing is uploaded</span><span>✓ MP4 + GIF export</span><span>✓ Auto-tween pose mode</span>
+  </div>
+</section>
+
+<main>
+  <div class="transport">
+    <button id="btnPlay" class="btn primary" type="button">▶ Play</button>
+    <button id="btnStop" class="btn" type="button">■ Stop</button>
+    <span class="pos" id="posReadout">Frame 1 / 1 · 0.00 s</span>
+    <label>FPS <input type="number" id="fpsInput" min="1" max="30" step="1" value="12"></label>
+    <label><input type="checkbox" id="loopChk" checked> Loop</label>
+    <label>Project <input type="text" id="projName" value="Untitled animation" size="18"></label>
+    <label>Stage
+      <select id="presetSel">
+        <option value="16:9">Landscape 16:9 · 1280×720</option>
+        <option value="9:16">Portrait 9:16 · 720×1280</option>
+        <option value="1:1">Square 1:1 · 720×720</option>
+      </select>
+    </label>
+    <span class="small-note" id="saveState">Saved on this device</span>
+  </div>
+
+  <div class="studio">
+    <div class="toolbar" id="toolbar" role="group" aria-label="Drawing tools">
+      <button data-tool="move" title="Move object / drag rig (V)" type="button">✥</button>
+      <button data-tool="brush" title="Brush (B)" type="button" class="active">🖌</button>
+      <button data-tool="pencil" title="Pencil (P)" type="button">✏️</button>
+      <button data-tool="eraser" title="Eraser (E)" type="button">🧽</button>
+      <div class="sep"></div>
+      <button data-tool="line" title="Line (L)" type="button">╱</button>
+      <button data-tool="rect" title="Rectangle (R)" type="button">▭</button>
+      <button data-tool="ellipse" title="Ellipse (O)" type="button">⬭</button>
+      <button data-tool="fill" title="Fill bucket (G)" type="button">🪣</button>
+      <button data-tool="eyedropper" title="Eyedropper (I)" type="button">💧</button>
+      <div class="sep"></div>
+      <button id="btnUndo" title="Undo drawing (Ctrl+Z)" type="button">↩</button>
+    </div>
+
+    <div class="stage-col">
+      <div class="stage-wrap" id="stageWrap">
+        <canvas id="stage" width="1280" height="720"></canvas>
+      </div>
+      <div class="stage-bar">
+        <label>Colour <input type="color" id="colorInput" value="#1a1a2e"></label>
+        <label>Size <input type="range" id="sizeInput" min="1" max="60" value="6"><span id="sizeVal">6</span></label>
+        <label>Opacity <input type="range" id="opacityInput" min="10" max="100" value="100"><span id="opacityVal">100%</span></label>
+        <label><input type="checkbox" id="onionPrev" checked> Onion prev</label>
+        <label><input type="checkbox" id="onionNext"> Onion next</label>
+        <label>Ghost <input type="range" id="onionOpacity" min="10" max="70" value="35"></label>
+        <label>Zoom
+          <button class="btn small" id="zoomOut" type="button">−</button>
+          <span id="zoomVal">50%</span>
+          <button class="btn small" id="zoomIn" type="button">+</button>
+        </label>
+        <label>Background <input type="color" id="bgColor" value="#ffffff"></label>
+        <label><input type="checkbox" id="transparentChk"> Transparent</label>
+      </div>
+    </div>
+
+    <div class="side-col">
+      <div class="panel">
+        <h3>Layers</h3>
+        <div id="layerList"></div>
+        <div class="row">
+          <button class="btn small" id="btnAddLayer" type="button">+ Layer</button>
+          <button class="btn small danger" id="btnDelLayer" type="button">Delete</button>
+        </div>
+        <div class="row">
+          <label>Opacity <input type="range" id="layerOpacity" min="10" max="100" value="100"></label>
+        </div>
+        <p class="small-note">Drawing goes on the selected layer of the current frame. Objects (below) live on a layer too and move with keyframes.</p>
+      </div>
+
+      <div class="panel">
+        <h3>Objects &amp; poses</h3>
+        <div class="row">
+          <button class="btn small" id="btnAddRig" type="button">🧍 Stickman</button>
+          <button class="btn small" id="btnAddRect" type="button">▭ Shape</button>
+          <button class="btn small" id="btnAddEllipse" type="button">⬭ Ball</button>
+        </div>
+        <div class="row">
+          <button class="btn small" id="btnAddText" type="button">T Text</button>
+          <button class="btn small" id="btnAddBubble" type="button">💬 Speech bubble</button>
+        </div>
+        <div class="row">
+          <select id="sceneSel">
+            <option value="">Background scene…</option>
+            <option value="sky">Sky &amp; hills</option>
+            <option value="sunset">Sunset</option>
+            <option value="night">Night &amp; stars</option>
+            <option value="room">Room</option>
+          </select>
+          <button class="btn small" id="btnApplyScene" type="button">Apply</button>
+          <button class="btn small" id="btnSceneAll" type="button">Apply to all frames</button>
+        </div>
+        <div id="objList"></div>
+        <div id="objControls" style="display:none">
+          <div class="row">
+            <button class="btn small primary" id="btnKeyframe" type="button">◆ Set keyframe here</button>
+            <button class="btn small danger" id="btnDelObj" type="button">Delete object</button>
+          </div>
+          <div class="row">
+            <label><input type="checkbox" id="poseModeChk"> Pose mode (drag the stickman's joints)</label>
+          </div>
+          <div class="row" id="objTextRow" style="display:none">
+            <label>Text <input type="text" id="objText" size="16"></label>
+            <label>Size <input type="number" id="objFontSize" min="10" max="200" value="44" style="width:60px"></label>
+          </div>
+          <div class="row">
+            <label>Fill <input type="color" id="objFill" value="#FF3D00"></label>
+            <label>Scale <input type="range" id="objScale" min="20" max="300" value="100"></label>
+            <label>Rotate <input type="range" id="objRot" min="-180" max="180" value="0"></label>
+          </div>
+          <div id="kfList"></div>
+        </div>
+        <p class="small-note">Tip: set a keyframe on frame 1 and another on frame 8 — the frames between are generated automatically. Pick an easing on the first keyframe (bounce, back, smooth…).</p>
+      </div>
+
+      <div class="panel">
+        <h3>Music</h3>
+        <div class="row">
+          <select id="musicSel">
+            <option value="">No music</option>
+            <option value="assets/audio/carefree-loop.mp3">Carefree — Kevin MacLeod</option>
+            <option value="assets/audio/bit-quest-loop.mp3">Bit Quest — Kevin MacLeod</option>
+            <option value="assets/audio/chill-wave-loop.mp3">Chill Wave — Kevin MacLeod</option>
+            <option value="assets/audio/call-to-adventure-loop.mp3">Call to Adventure — Kevin MacLeod</option>
+          </select>
+        </div>
+        <div class="row">
+          <label class="small-note">Or your own file <input type="file" id="musicFile" accept="audio/*"></label>
+        </div>
+        <p class="small-note" id="musicState">No track selected. Built-in tracks are CC BY 4.0 — credit Kevin MacLeod if you publish.</p>
+      </div>
+
+      <div class="panel">
+        <h3>Demos</h3>
+        <div class="row">
+          <button class="btn small" data-demo="ball" type="button">🏀 Bouncing ball (tween)</button>
+        </div>
+        <div class="row">
+          <button class="btn small" data-demo="wave" type="button">👋 Stickman wave (pose)</button>
+        </div>
+        <div class="row">
+          <button class="btn small" data-demo="talk" type="button">💬 Talking stickman</button>
+        </div>
+        <p class="small-note">Demos replace the current project — they show tweening, pose mode and speech bubbles in one click.</p>
+      </div>
+
+      <div class="panel">
+        <h3>Export</h3>
+        <div class="row">
+          <button class="btn primary" id="btnExportMp4" type="button">Export MP4</button>
+          <button class="btn" id="btnExportGif" type="button">Export GIF</button>
+        </div>
+        <div class="row">
+          <button class="btn small" id="btnExportSprite" type="button">PNG sprite sheet</button>
+          <button class="btn small" id="btnExportFrame" type="button">PNG this frame</button>
+        </div>
+        <p class="small-note">MP4/GIF rendering uses FFmpeg.wasm, loaded on demand (~32 MB, cached by your browser). Long animations render slowly on weak devices — up to 3,600 frames (5 min at 12 FPS) per export.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="filmstrip" id="filmstrip"></div>
+  <div class="frame-actions">
+    <button class="btn small" id="btnAddFrame" type="button">+ Frame</button>
+    <button class="btn small" id="btnDupFrame" type="button">Duplicate</button>
+    <button class="btn small danger" id="btnDelFrame" type="button">Delete frame</button>
+    <button class="btn small" id="btnFrameLeft" type="button">◀ Move</button>
+    <button class="btn small" id="btnFrameRight" type="button">Move ▶</button>
+    <label>Hold (ticks) <input type="number" id="holdInput" min="1" max="240" value="1" style="width:64px"></label>
+    <span class="small-note">Each tick = 1/FPS of a second. Hold 3 at 12 FPS = a quarter-second frame.</span>
+  </div>
+</main>
+
+<div class="modal-back" id="exportModal">
+  <div class="modal">
+    <h2 id="exportTitle">Exporting…</h2>
+    <p class="small-note" id="exportStatus">Preparing frames…</p>
+    <div class="progress"><div id="exportBar"></div></div>
+    <div class="row" style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn danger" id="btnExportCancel" type="button">Cancel</button>
+      <a class="btn primary" id="exportDownload" style="display:none;text-decoration:none" download>⬇ Download</a>
+      <button class="btn" id="btnExportClose" type="button" style="display:none">Close</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<footer>
+  <p><strong>ToonMint</strong> — a free 2D animation studio from the WebMint fleet. Everything is drawn, posed and rendered on your own device; nothing is uploaded. Built-in music by Kevin MacLeod (CC BY 4.0) — see <a href="how-it-works/">how it works</a>, <a href="pose-mode/">pose mode</a>, <a href="export-guide/">export guide</a> and <a href="privacy/">privacy</a>.</p>
+</footer>
+
+<script type="module" src="assets/js/studio.js"></script>
+</body>
+</html>
