@@ -1,6 +1,7 @@
 /* ToonMint unit tests — pure logic in assets/js/core.js. Run: npm test */
 import assert from 'node:assert';
 import * as C from '../assets/js/core.js';
+import * as P from '../assets/js/projects.js';
 
 let pass = 0, fail = 0;
 function test(name, fn) {
@@ -172,6 +173,64 @@ test('project model: presets, layers, frames', () => {
   assert.deepEqual([l.cols, l.rows, l.w, l.h], [8, 2, 2560, 360]);
   const l1 = C.spriteLayout(1, 100, 100);
   assert.deepEqual([l1.cols, l1.rows], [1, 1]);
+});
+
+/* --- Project library (saved projects, this device only) --- */
+test('projects: storage keys are namespaced per project', () => {
+  assert.equal(P.INDEX_KEY, 'projects-index-v2');
+  assert.equal(P.LEGACY_KEY, 'project-v1');
+  assert.equal(P.projectKey('abc'), 'proj:abc');
+  assert.notEqual(P.projectKey('abc'), P.projectKey('abd'));
+});
+test('projects: makeMeta reads name/frames/preset from the project model', () => {
+  const p = C.makeProject('9:16'); p.name = 'Cat cartoon'; p.frames.push(C.makeFrame(2));
+  assert.deepEqual(P.makeMeta('id1', p, 1234),
+    { id: 'id1', name: 'Cat cartoon', frames: 2, preset: '9:16', updatedAt: 1234 });
+  const d = P.makeMeta('id2', null, 5);
+  assert.equal(d.name, 'Untitled animation'); assert.equal(d.frames, 0);
+});
+test('projects: upsert replaces by id, sorts newest first, never mutates input', () => {
+  const a = P.makeMeta('a', { name: 'A', frames: [], preset: '16:9' }, 100);
+  const b = P.makeMeta('b', { name: 'B', frames: [], preset: '16:9' }, 200);
+  let idx = P.upsertMeta([], a);
+  idx = P.upsertMeta(idx, b);
+  assert.deepEqual(idx.map(m => m.id), ['b', 'a'], 'newest save first');
+  const before = idx;
+  idx = P.upsertMeta(idx, { ...a, name: 'A edited', updatedAt: 300 });
+  assert.deepEqual(idx.map(m => m.id), ['a', 'b'], 're-saved project floats to the top');
+  assert.equal(idx[0].name, 'A edited');
+  assert.equal(idx.length, 2, 'no duplicate entry for the same id');
+  assert.equal(before.length, 2, 'input index untouched');
+  assert.equal(P.findMeta(idx, 'b').name, 'B');
+  assert.equal(P.findMeta(idx, 'nope'), null);
+});
+test('projects: removeMeta deletes only the named project', () => {
+  let idx = P.upsertMeta([], P.makeMeta('a', null, 1));
+  idx = P.upsertMeta(idx, P.makeMeta('b', null, 2));
+  idx = P.removeMeta(idx, 'a');
+  assert.deepEqual(idx.map(m => m.id), ['b']);
+  assert.deepEqual(P.removeMeta(idx, 'missing').map(m => m.id), ['b'], 'unknown id is a no-op');
+});
+test('projects: save/resume round-trip — payload survives serialisation, meta lists it', () => {
+  const p = C.makeProject('1:1'); p.name = 'Round trip';
+  p.frames.push(C.makeFrame(3));
+  const payload = { project: p, cellData: { 'f|l': 'data:image/png;base64,x' }, audioFileBlob: null };
+  const stored = JSON.parse(JSON.stringify(payload)); // what a fresh page load reads back
+  assert.ok(P.isResumable(stored), 'stored payload is resumable');
+  assert.equal(stored.project.name, 'Round trip');
+  assert.equal(stored.project.frames.length, 2);
+  const idx = P.upsertMeta([], P.makeMeta('rt', stored.project, 42));
+  assert.equal(P.findMeta(idx, 'rt').frames, 2, 'list shows the resumed project');
+  assert.ok(!P.isResumable(null) && !P.isResumable({}) && !P.isResumable({ project: { frames: [] } }),
+    'empty or corrupt saves are not resumable');
+});
+test('projects: legacy single-project autosave migrates into the library', () => {
+  const p = C.makeProject('16:9'); p.name = 'Old cartoon';
+  const mig = P.migrateLegacy({ project: p, cellData: {}, audioFileBlob: null }, 'new-id', 99);
+  assert.equal(mig.meta.id, 'new-id'); assert.equal(mig.meta.name, 'Old cartoon');
+  assert.ok(P.isResumable(mig.payload), 'migrated payload can be resumed');
+  assert.equal(P.migrateLegacy(null, 'x', 1), null);
+  assert.equal(P.migrateLegacy({ cellData: {} }, 'x', 1), null, 'no project = nothing to migrate');
 });
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

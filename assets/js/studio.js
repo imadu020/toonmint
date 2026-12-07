@@ -3,6 +3,7 @@
    with automatic in-betweening. All local: autosave goes to IndexedDB. */
 import * as C from './core.js';
 import * as FF from './ffwrap.js';
+import * as P from './projects.js';
 
 const $ = id => document.getElementById(id);
 const stage = $('stage'), sctx = stage.getContext('2d');
@@ -19,6 +20,8 @@ let audioEl = new Audio(); audioEl.loop = true;
 let audioFileBlob = null;        // for file-kind audio (autosave + export)
 let undoStack = [];
 let saveTimer = null;
+let currentProjectId = null;     // id of the open project in the library
+let projectIndex = [];           // metas for every saved project (newest first)
 
 /* ---------- toast ---------- */
 let toastTimer = null;
@@ -667,7 +670,7 @@ function playLoop(ts) {
   requestAnimationFrame(playLoop);
 }
 
-/* ---------- autosave (IndexedDB) ---------- */
+/* ---------- autosave + project library (IndexedDB, this device only) ---------- */
 function idb() {
   return new Promise((res, rej) => {
     const r = indexedDB.open('toonmint-db', 1);
@@ -677,40 +680,127 @@ function idb() {
 }
 async function idbSet(key, val) { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(val, key); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
 async function idbGet(key) { const db = await idb(); return new Promise((res, rej) => { const rq = db.transaction('kv').objectStore('kv').get(key); rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); }); }
+async function idbDel(key) { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').delete(key); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
 function scheduleSave() {
   $('saveState').textContent = 'Saving…';
   clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 700);
 }
 async function saveNow() {
   try {
+    if (!currentProjectId) currentProjectId = C.uid('proj');
     const cellData = {};
     for (const [k, cv] of cells) if (!cellIsEmpty(cv)) cellData[k] = cv.toDataURL('image/png');
-    await idbSet('project-v1', { project, cellData, audioFileBlob });
+    await idbSet(P.projectKey(currentProjectId), { project, cellData, audioFileBlob });
+    projectIndex = P.upsertMeta(projectIndex, P.makeMeta(currentProjectId, project, Date.now()));
+    await idbSet(P.INDEX_KEY, projectIndex);
     $('saveState').textContent = 'Saved on this device · ' + new Date().toLocaleTimeString();
+    refreshProjectsPanel();
   } catch (e) { $('saveState').textContent = 'Autosave failed (storage full?)'; }
 }
+/* Put a saved payload ({ project, cellData, audioFileBlob }) on stage. */
+async function applyPayload(data) {
+  if (!P.isResumable(data)) return false;
+  pausePlay(); playTick = 0;
+  project = data.project;
+  cells = new Map();
+  undoStack = [];
+  cur = 0; selectedObjId = null;
+  for (const [k, url] of Object.entries(data.cellData || {})) {
+    const cv = document.createElement('canvas'); cv.width = project.w; cv.height = project.h;
+    const img = new Image();
+    await new Promise(r => { img.onload = r; img.onerror = r; img.src = url; });
+    cv.getContext('2d').drawImage(img, 0, 0);
+    cells.set(k, cv);
+  }
+  audioFileBlob = data.audioFileBlob || null;
+  audioEl.removeAttribute('src'); $('musicSel').value = '';
+  $('musicState').textContent = 'No track selected. Built-in tracks are CC BY 4.0 — credit Kevin MacLeod if you publish.';
+  if (project.audio && project.audio.kind === 'file' && audioFileBlob) {
+    audioEl.src = URL.createObjectURL(audioFileBlob);
+  } else if (project.audio && project.audio.kind === 'builtin') {
+    audioEl.src = project.audio.src; $('musicSel').value = project.audio.src;
+  }
+  if (project.audio) $('musicState').textContent = 'Track: ' + project.audio.name;
+  activeLayerId = (project.layers[1] || project.layers[0]).id;
+  syncHeader(); refreshLayers(); refreshObjPanel(); rebuildStrip(); selectFrame(0);
+  return true;
+}
+
+/* ---------- My Projects (saved on this device only) ---------- */
+function refreshProjectsPanel() {
+  const list = $('projectList'); if (!list) return;
+  list.innerHTML = '';
+  if (!projectIndex.length) {
+    list.innerHTML = '<p class="small-note">Nothing saved yet — your cartoon appears here automatically as you work.</p>';
+    return;
+  }
+  for (const meta of projectIndex) {
+    const d = document.createElement('div');
+    const isCurrent = meta.id === currentProjectId;
+    d.className = 'proj-item' + (isCurrent ? ' active' : '');
+    const when = meta.updatedAt ? new Date(meta.updatedAt).toLocaleString() : '';
+    d.innerHTML = `<span class="nm">${escapeHtml(meta.name)}<span class="meta">${meta.frames} frame${meta.frames === 1 ? '' : 's'} · ${escapeHtml(when)}${isCurrent ? ' · open now' : ''}</span></span>`;
+    if (!isCurrent) {
+      const open = document.createElement('button'); open.className = 'btn small'; open.type = 'button'; open.textContent = 'Resume';
+      open.addEventListener('click', () => resumeProject(meta.id));
+      d.appendChild(open);
+    }
+    const del = document.createElement('button'); del.className = 'btn small danger'; del.type = 'button'; del.textContent = 'Delete';
+    del.addEventListener('click', () => deleteProject(meta.id));
+    d.appendChild(del);
+    list.appendChild(d);
+  }
+}
+async function resumeProject(id) {
+  try {
+    await saveNow(); // flush the open project before switching away from it
+    const data = await idbGet(P.projectKey(id));
+    if (!P.isResumable(data)) { toast('That saved project could not be opened'); return; }
+    currentProjectId = id;
+    await applyPayload(data);
+    refreshProjectsPanel();
+    toast('Resumed "' + project.name + '" — saved on this device');
+  } catch (e) { toast('Could not resume that project'); }
+}
+async function deleteProject(id) {
+  const meta = P.findMeta(projectIndex, id);
+  const label = meta ? '"' + meta.name + '"' : 'this project';
+  if (!confirm('Delete ' + label + ' from this device? This cannot be undone.')) return;
+  try {
+    await idbDel(P.projectKey(id));
+    projectIndex = P.removeMeta(projectIndex, id);
+    await idbSet(P.INDEX_KEY, projectIndex);
+    if (id === currentProjectId) {
+      // The open project is gone: start a fresh one under a new id.
+      currentProjectId = C.uid('proj');
+      freshProject('16:9', 1);
+      syncHeader(); refreshLayers(); refreshObjPanel(); rebuildStrip(); selectFrame(0);
+      scheduleSave();
+    }
+    refreshProjectsPanel();
+    toast('Deleted ' + label + ' from this device');
+  } catch (e) { toast('Delete failed'); }
+}
+
+/* Boot-time restore: open the most recently saved project from the
+   library, migrating the pre-library single-project autosave if found. */
 async function restore() {
   try {
-    const data = await idbGet('project-v1');
-    if (!data || !data.project) return false;
-    project = data.project;
-    cells = new Map();
-    for (const [k, url] of Object.entries(data.cellData || {})) {
-      const cv = document.createElement('canvas'); cv.width = project.w; cv.height = project.h;
-      const img = new Image();
-      await new Promise(r => { img.onload = r; img.onerror = r; img.src = url; });
-      cv.getContext('2d').drawImage(img, 0, 0);
-      cells.set(k, cv);
+    projectIndex = P.sortIndex(await idbGet(P.INDEX_KEY) || []);
+    if (!projectIndex.length) {
+      const legacy = await idbGet(P.LEGACY_KEY);
+      const migrated = P.migrateLegacy(legacy, C.uid('proj'), Date.now());
+      if (migrated) {
+        await idbSet(P.projectKey(migrated.meta.id), migrated.payload);
+        projectIndex = [migrated.meta];
+        await idbSet(P.INDEX_KEY, projectIndex);
+        await idbDel(P.LEGACY_KEY);
+      }
     }
-    audioFileBlob = data.audioFileBlob || null;
-    if (project.audio && project.audio.kind === 'file' && audioFileBlob) {
-      audioEl.src = URL.createObjectURL(audioFileBlob);
-    } else if (project.audio && project.audio.kind === 'builtin') {
-      audioEl.src = project.audio.src; $('musicSel').value = project.audio.src;
-    }
-    if (project.audio) $('musicState').textContent = 'Track: ' + project.audio.name;
-    activeLayerId = (project.layers[1] || project.layers[0]).id;
-    return true;
+    if (!projectIndex.length) return false;
+    currentProjectId = projectIndex[0].id;
+    const data = await idbGet(P.projectKey(currentProjectId));
+    return await applyPayload(data);
   } catch (e) { return false; }
 }
 
@@ -870,9 +960,12 @@ function wire() {
   });
   $('btnPlay').addEventListener('click', playPlay);
   $('btnStop').addEventListener('click', stopPlay);
-  $('btnNew').addEventListener('click', () => {
-    if (!confirm('Start a new project? Your current project is autosaved on this device but will be replaced.')) return;
+  $('btnNew').addEventListener('click', async () => {
+    if (!confirm('Start a new project? This one stays saved under My Projects on this device — you can resume it any time.')) return;
+    await saveNow(); // make sure the open project is safely in the library
+    currentProjectId = C.uid('proj');
     freshProject('16:9', 1); selectFrame(0); refreshLayers(); refreshObjPanel(); rebuildStrip(); scheduleSave();
+    toast('New project started — the old one is in My Projects');
   });
   /* frames */
   $('btnAddFrame').addEventListener('click', () => {
@@ -1012,8 +1105,8 @@ function wire() {
 wire();
 const restored = await restore();
 if (!restored) loadDemo('wave');
-syncHeader(); refreshLayers(); refreshObjPanel(); rebuildStrip(); selectFrame(0);
-if (restored) { refreshStage(); toast('Your saved project was restored from this device'); }
+syncHeader(); refreshLayers(); refreshObjPanel(); rebuildStrip(); selectFrame(0); refreshProjectsPanel();
+if (restored) { refreshStage(); toast('Your saved project was restored — all your cartoons live in My Projects'); }
 
 /* Test/automation API */
 window.ToonMint = {
@@ -1021,6 +1114,9 @@ window.ToonMint = {
   get project() { return project; },
   get currentFrame() { return cur; },
   selectFrame, loadDemo, renderFrameBlob,
+  listProjects: () => projectIndex.map(m => ({ ...m })),
+  resumeProject, deleteProject,
+  get currentProjectId() { return currentProjectId; },
   exportMP4: (opts = {}) => exportVideo('mp4', { throwOnError: true, ...opts }),
   exportGIF: (opts = {}) => exportVideo('gif', { throwOnError: true, ...opts }),
   version: '1.0.0',
