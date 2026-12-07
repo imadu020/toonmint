@@ -80,6 +80,10 @@ input[type=range]{accent-color:var(--accent)}
 .frame-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;align-items:center}
 .kf-dot{display:inline-block;width:8px;height:8px;background:var(--accent);border-radius:50%;margin-left:4px;vertical-align:middle}
 
+.wave-wrap{margin-top:8px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:8px 10px}
+.wave-wrap canvas{width:100%;height:48px;display:block;cursor:pointer;border-radius:6px}
+#sceneList .proj-item .nm{white-space:normal}
+
 /* --- Export modal --- */
 .modal-back{position:fixed;inset:0;background:rgba(15,15,30,.5);display:none;align-items:center;justify-content:center;z-index:100;padding:16px}
 .modal-back.open{display:flex}

@@ -210,6 +210,7 @@ function updatePos() {
     `Frame ${cur + 1} / ${project.frames.length} · ${C.totalSeconds(project.frames, project.fps).toFixed(2)} s total`;
   $('holdInput').value = project.frames[cur] ? project.frames[cur].hold : 1;
   document.querySelectorAll('.frame-thumb').forEach((el, i) => el.classList.toggle('active', i === cur));
+  drawWaveform();
 }
 
 /* ---------- thumbnails ---------- */
@@ -582,6 +583,7 @@ function freshProject(preset = '16:9', frames = 8) {
   project = C.makeProject(preset);
   cells = new Map(); undoStack = [];
   while (project.frames.length < frames) project.frames.push(C.makeFrame(1));
+  project.scenes = C.ensureScenes(project);
   cur = 0; selectedObjId = null;
   activeLayerId = project.layers[1].id;
   syncHeader();
@@ -629,7 +631,7 @@ function loadDemo(name) {
     ];
     selectedObjId = bub.id;
   }
-  selectFrame(0); refreshLayers(); refreshObjPanel(); rebuildStrip(); scheduleSave();
+  selectFrame(0); refreshLayers(); refreshObjPanel(); rebuildStrip(); refreshScenesPanel(); scheduleSave();
   toast('Demo loaded — press Play');
 }
 function applySceneSilent(kind) {
@@ -667,7 +669,225 @@ function playLoop(ts) {
   }
   const idx = C.frameIndexAtTick(project.frames, Math.floor(playTick));
   if (idx !== cur) selectFrame(idx);
+  syncAudioToPreview();
+  drawWaveform();
   requestAnimationFrame(playLoop);
+}
+
+/* ---------- audio waveform + synced preview ----------
+   The waveform under the frame strip is decoded from the attached track
+   itself (WebAudio, on this device). Preview and audio share one clock:
+   tick / fps seconds — the play loop re-aligns the track whenever it
+   drifts, so what you hear lines up with the frame on stage. */
+let wavePeaks = null, waveDur = 0;
+async function refreshWaveform() {
+  wavePeaks = null; waveDur = 0; drawWaveform();
+  if (!project.audio) return;
+  try {
+    let buf;
+    if (project.audio.kind === 'file' && audioFileBlob) buf = await audioFileBlob.arrayBuffer();
+    else if (project.audio.kind === 'builtin') buf = await (await fetch(project.audio.src)).arrayBuffer();
+    else return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const actx = new AC();
+    const decoded = await actx.decodeAudioData(buf.slice(0));
+    waveDur = decoded.duration;
+    wavePeaks = C.peaksFromChannelData(decoded.getChannelData(0), 360);
+    actx.close();
+  } catch (e) { wavePeaks = null; }
+  drawWaveform();
+}
+function drawWaveform() {
+  const cv = $('waveform'); if (!cv) return;
+  const wrap = $('waveWrap');
+  if (!project.audio) { wrap.style.display = 'none'; return; }
+  wrap.style.display = '';
+  const x = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  x.clearRect(0, 0, W, H);
+  x.fillStyle = '#f7f7fb'; x.fillRect(0, 0, W, H);
+  if (!wavePeaks) {
+    x.fillStyle = '#5b5b74'; x.font = '12px sans-serif'; x.textAlign = 'center';
+    x.fillText('Waveform loading… (preview and MP4 export still use the track)', W / 2, H / 2 + 4);
+    return;
+  }
+  x.fillStyle = '#FF3D00';
+  const mid = H / 2, bw = W / wavePeaks.length;
+  wavePeaks.forEach((p, i) => {
+    const y1 = mid - p.max * mid, y2 = mid - p.min * mid;
+    x.fillRect(i * bw, y1, Math.max(1, bw - 0.5), Math.max(1, y2 - y1));
+  });
+  /* playhead: the audio time the preview clock is at right now */
+  const t = C.audioTimeAtTick(playTick, project.fps);
+  const frac = waveDur > 0 ? (t % waveDur) / waveDur : 0;
+  x.fillStyle = '#1a1a2e'; x.fillRect(Math.floor(frac * W), 0, 2, H);
+}
+function syncAudioToPreview() {
+  if (!project.audio || audioEl.paused || !audioEl.duration) return;
+  const expected = C.audioTimeAtTick(playTick, project.fps) % audioEl.duration;
+  if (Math.abs(audioEl.currentTime - expected) > 0.4) {
+    try { audioEl.currentTime = expected; } catch (e) {}
+  }
+}
+
+/* ---------- Tween Assist ----------
+   Pick a frame A (the current frame), type the end position / scale /
+   rotation for a later frame B, and the in-betweens are generated for
+   you. For a selected object the generated frames are baked as ordinary
+   keyframes; for a drawing they are baked as ordinary drawing cells on
+   the active layer — either way you can redraw / re-pose over them. */
+function applyTween() {
+  const A = cur;
+  const B = C.clamp(parseInt($('tweenTo').value, 10) || 0, 0, 3600);
+  if (B <= A) { toast('Pick a target frame later than frame ' + (A + 1)); return; }
+  const dx = parseFloat($('tweenDx').value) || 0;
+  const dy = parseFloat($('tweenDy').value) || 0;
+  const scalePct = parseFloat($('tweenScale').value);
+  const rot = parseFloat($('tweenRot').value);
+  const easing = $('tweenEasing').value === 'easeInOut' ? 'easeInOutQuad' : 'linear';
+  /* Grow the timeline if B is past the end (new frames join the last scene). */
+  let grew = 0;
+  while (project.frames.length <= B) { project.frames.push(C.makeFrame(1)); grew++; }
+  if (grew) {
+    const scenes = project.scenes.map(s => ({ ...s }));
+    scenes[scenes.length - 1].length += grew;
+    project.scenes = scenes;
+  }
+  const o = selObj();
+  if (o) {
+    const stateA = stateOf(o, A);
+    if (!stateA) { toast('That object has no state on frame ' + (A + 1)); return; }
+    const stateB = C.tweenEndState(stateA, dx, dy,
+      Number.isFinite(scalePct) ? scalePct / 100 : null,
+      Number.isFinite(rot) ? rot : null);
+    o.keyframes = C.bakeTweenKeyframes(o.keyframes, A, B, stateB, easing);
+    rebuildStrip(); refreshObjPanel(); refreshStage(); refreshScenesPanel(); scheduleSave();
+    toast(`Tween baked: ${o.type} now has an editable keyframe on every frame ${A + 1}–${B + 1}`);
+    return;
+  }
+  const src = getCell(A, activeLayerId);
+  if (!src || cellIsEmpty(src)) {
+    toast('Nothing to tween: draw something on this frame first, or select an object');
+    return;
+  }
+  const layer = project.layers.find(l => l.id === activeLayerId);
+  if (layer && layer.locked) { toast('That layer is locked'); return; }
+  const stateA = { x: 0, y: 0, rotation: 0, scale: 1, opacity: 1 };
+  const stateB = {
+    x: dx, y: dy,
+    rotation: Number.isFinite(rot) ? rot : 0,
+    scale: Number.isFinite(scalePct) ? scalePct / 100 : 1,
+    opacity: 1,
+  };
+  const states = C.generateInBetweens(stateA, stateB, B - A, easing);
+  const px = project.w / 2, py = project.h / 2;
+  for (let i = A + 1; i <= B; i++) {
+    const st = states[i - A];
+    pushUndo(i, activeLayerId);
+    const cell = getCell(i, activeLayerId, true);
+    const x = cell.getContext('2d');
+    x.clearRect(0, 0, cell.width, cell.height);
+    x.save();
+    x.translate(px + st.x, py + st.y);
+    x.rotate(C.deg2rad(st.rotation || 0));
+    x.scale(st.scale || 1, st.scale || 1);
+    x.drawImage(src, -px, -py);
+    x.restore();
+  }
+  rebuildStrip(); refreshStage(); refreshScenesPanel(); scheduleSave();
+  toast(`Tween baked: frames ${A + 2}–${B + 1} on this layer are now ordinary drawings — redraw over any of them`);
+}
+
+/* ---------- Scenes (named frame ranges) + cross-project scene library ---------- */
+let sceneLibrary = []; // [{ id, name, savedAt, payload }] — this device only
+function refreshScenesPanel() {
+  const list = $('sceneList'); if (!list) return;
+  project.scenes = C.ensureScenes(project);
+  list.innerHTML = '';
+  C.sceneRanges(project.scenes).forEach((r, i) => {
+    const d = document.createElement('div');
+    d.className = 'proj-item' + (cur >= r.start && cur < r.end ? ' active' : '');
+    d.innerHTML = `<span class="nm">${escapeHtml(r.name)}<span class="meta">frames ${r.start + 1}–${r.end} · ${r.length} frame${r.length === 1 ? '' : 's'}</span></span>`;
+    const mk = (label, title, fn) => {
+      const b = document.createElement('button'); b.className = 'btn small'; b.type = 'button';
+      b.textContent = label; b.title = title; b.addEventListener('click', fn); d.appendChild(b);
+    };
+    mk('Go', 'Jump to this scene', () => selectFrame(r.start));
+    mk('↑', 'Move scene earlier', () => reorderScene(i, i - 1));
+    mk('↓', 'Move scene later', () => reorderScene(i, i + 1));
+    mk('✎', 'Rename scene', () => {
+      const name = prompt('Scene name:', r.name);
+      if (name === null || !name.trim()) return;
+      project.scenes = C.renameSceneIn(project.scenes, r.id, name.trim());
+      refreshScenesPanel(); scheduleSave();
+    });
+    mk('Save', 'Save this scene to the library to reuse in other projects', () => saveSceneToLibrary(i));
+    list.appendChild(d);
+  });
+  const lib = $('sceneLibList'); if (!lib) return;
+  lib.innerHTML = sceneLibrary.length ? '' : '<p class="small-note">No saved scenes yet — save one above and it can be inserted into any project on this device.</p>';
+  for (const entry of sceneLibrary) {
+    const d = document.createElement('div');
+    d.className = 'proj-item';
+    d.innerHTML = `<span class="nm">${escapeHtml(entry.name)}<span class="meta">${entry.payload.frames.length} frame${entry.payload.frames.length === 1 ? '' : 's'} · saved ${entry.savedAt ? new Date(entry.savedAt).toLocaleDateString() : ''}</span></span>`;
+    const ins = document.createElement('button'); ins.className = 'btn small'; ins.type = 'button'; ins.textContent = 'Insert here';
+    ins.addEventListener('click', () => insertLibraryScene(entry));
+    const del = document.createElement('button'); del.className = 'btn small danger'; del.type = 'button'; del.textContent = 'Delete';
+    del.addEventListener('click', async () => {
+      sceneLibrary = sceneLibrary.filter(e => e.id !== entry.id);
+      try { await idbSet(P.SCENE_LIB_KEY, sceneLibrary); } catch (e) {}
+      refreshScenesPanel();
+    });
+    d.appendChild(ins); d.appendChild(del);
+    lib.appendChild(d);
+  }
+}
+function reorderScene(fromIdx, toIdx) {
+  if (toIdx < 0 || toIdx >= project.scenes.length || fromIdx === toIdx) return;
+  const newScenes = C.reorderSceneList(project.scenes, fromIdx, toIdx);
+  const { frames, map } = C.frameOrderForScenes(project.frames, project.scenes, newScenes);
+  project.frames = frames;
+  project.scenes = newScenes;
+  remapKeyframes(f => map[f]);
+  const start = C.sceneRanges(project.scenes)[toIdx].start;
+  rebuildStrip(); selectFrame(start); refreshScenesPanel(); scheduleSave();
+  toast('Scene moved — every frame kept, in the new order');
+}
+async function saveSceneToLibrary(sceneIdx) {
+  const cellData = {};
+  for (const [k, cv] of cells) if (!cellIsEmpty(cv)) cellData[k] = cv.toDataURL('image/png');
+  const payload = C.extractSceneData(project, cellData, sceneIdx);
+  if (!payload) { toast('Could not read that scene'); return; }
+  sceneLibrary = [{ id: C.uid('scene-lib'), name: payload.name, savedAt: Date.now(), payload }, ...sceneLibrary];
+  try { await idbSet(P.SCENE_LIB_KEY, sceneLibrary); toast(`"${payload.name}" saved to the scene library — insert it into any project`); }
+  catch (e) { toast('Scene library save failed (storage full?)'); }
+  refreshScenesPanel();
+}
+async function insertLibraryScene(entry) {
+  const payload = entry.payload;
+  /* Layers are matched by position; missing ones are created by name. */
+  const layerIds = (payload.layerNames || []).map((name, i) => {
+    if (project.layers[i]) return project.layers[i].id;
+    const l = C.makeLayer(name || ('Layer ' + (i + 1)));
+    project.layers.push(l);
+    return l.id;
+  });
+  if (!layerIds.length) layerIds.push(activeLayerId);
+  const insertAt = project.frames.length;
+  const built = C.insertSceneData(project, payload, insertAt, layerIds);
+  project.frames.push(...built.frames);
+  project.objects.push(...built.objects);
+  project.scenes = [...project.scenes, built.scene];
+  for (const [key, url] of Object.entries(built.cellData)) {
+    const cv = document.createElement('canvas'); cv.width = project.w; cv.height = project.h;
+    const img = new Image();
+    await new Promise(r => { img.onload = r; img.onerror = r; img.src = url; });
+    cv.getContext('2d').drawImage(img, 0, 0);
+    cells.set(key, cv);
+  }
+  refreshLayers(); refreshObjPanel(); rebuildStrip(); selectFrame(insertAt); refreshScenesPanel(); scheduleSave();
+  toast(`Scene "${entry.name}" inserted at frame ${insertAt + 1}`);
 }
 
 /* ---------- autosave + project library (IndexedDB, this device only) ---------- */
@@ -702,6 +922,7 @@ async function applyPayload(data) {
   if (!P.isResumable(data)) return false;
   pausePlay(); playTick = 0;
   project = data.project;
+  project.scenes = C.ensureScenes(project); // legacy projects migrate to a single "Scene 1"
   cells = new Map();
   undoStack = [];
   cur = 0; selectedObjId = null;
@@ -723,6 +944,7 @@ async function applyPayload(data) {
   if (project.audio) $('musicState').textContent = 'Track: ' + project.audio.name;
   activeLayerId = (project.layers[1] || project.layers[0]).id;
   syncHeader(); refreshLayers(); refreshObjPanel(); rebuildStrip(); selectFrame(0);
+  refreshScenesPanel(); refreshWaveform();
   return true;
 }
 
@@ -774,7 +996,7 @@ async function deleteProject(id) {
       // The open project is gone: start a fresh one under a new id.
       currentProjectId = C.uid('proj');
       freshProject('16:9', 1);
-      syncHeader(); refreshLayers(); refreshObjPanel(); rebuildStrip(); selectFrame(0);
+      syncHeader(); refreshLayers(); refreshObjPanel(); rebuildStrip(); selectFrame(0); refreshScenesPanel();
       scheduleSave();
     }
     refreshProjectsPanel();
@@ -786,6 +1008,7 @@ async function deleteProject(id) {
    library, migrating the pre-library single-project autosave if found. */
 async function restore() {
   try {
+    sceneLibrary = await idbGet(P.SCENE_LIB_KEY) || [];
     projectIndex = P.sortIndex(await idbGet(P.INDEX_KEY) || []);
     if (!projectIndex.length) {
       const legacy = await idbGet(P.LEGACY_KEY);
@@ -826,7 +1049,7 @@ async function exportVideo(kind, opts = {}) {
   if (ticks.length > MAX_EXPORT_TICKS) { toast(`Too long: ${ticks.length} frames > ${MAX_EXPORT_TICKS} cap`, 4200); throw new Error('too-long'); }
   exportCancel = false;
   const modal = $('exportModal'); modal.classList.add('open');
-  $('exportTitle').textContent = kind === 'gif' ? 'Exporting GIF…' : 'Exporting MP4…';
+  $('exportTitle').textContent = kind === 'gif' ? 'Exporting GIF (silent — GIFs carry no audio)…' : 'Exporting MP4…';
   $('exportDownload').style.display = 'none'; $('btnExportClose').style.display = 'none';
   const setStatus = (t, f) => { $('exportStatus').textContent = t; $('exportBar').style.width = Math.round(f * 100) + '%'; onProgress(f, t); };
   try {
@@ -964,14 +1187,15 @@ function wire() {
     if (!confirm('Start a new project? This one stays saved under My Projects on this device — you can resume it any time.')) return;
     await saveNow(); // make sure the open project is safely in the library
     currentProjectId = C.uid('proj');
-    freshProject('16:9', 1); selectFrame(0); refreshLayers(); refreshObjPanel(); rebuildStrip(); scheduleSave();
+    freshProject('16:9', 1); selectFrame(0); refreshLayers(); refreshObjPanel(); rebuildStrip(); refreshScenesPanel(); scheduleSave();
     toast('New project started — the old one is in My Projects');
   });
   /* frames */
   $('btnAddFrame').addEventListener('click', () => {
     project.frames.splice(cur + 1, 0, C.makeFrame(1));
+    project.scenes = C.sceneInsertFrame(project.scenes, cur);
     remapKeyframes(f => (f > cur ? f + 1 : f));
-    rebuildStrip(); selectFrame(cur + 1); scheduleSave();
+    rebuildStrip(); selectFrame(cur + 1); refreshScenesPanel(); scheduleSave();
   });
   $('btnDupFrame').addEventListener('click', () => {
     const src = project.frames[cur];
@@ -981,16 +1205,18 @@ function wire() {
       const cell = getCell(cur, layer.id);
       if (cell) { const copy = document.createElement('canvas'); copy.width = cell.width; copy.height = cell.height; copy.getContext('2d').drawImage(cell, 0, 0); cells.set(cellKey(nf.id, layer.id), copy); }
     }
+    project.scenes = C.sceneInsertFrame(project.scenes, cur);
     remapKeyframes(f => (f > cur ? f + 1 : f));
-    rebuildStrip(); selectFrame(cur + 1); scheduleSave();
+    rebuildStrip(); selectFrame(cur + 1); refreshScenesPanel(); scheduleSave();
   });
   $('btnDelFrame').addEventListener('click', () => {
     if (project.frames.length <= 1) { toast('Keep at least one frame'); return; }
+    project.scenes = C.sceneRemoveFrame(project.scenes, cur);
     const [gone] = project.frames.splice(cur, 1);
     for (const layer of project.layers) cells.delete(cellKey(gone.id, layer.id));
     remapKeyframes(f => (f === cur ? -1 : f > cur ? f - 1 : f));
     cur = Math.min(cur, project.frames.length - 1);
-    rebuildStrip(); selectFrame(cur); scheduleSave();
+    rebuildStrip(); selectFrame(cur); refreshScenesPanel(); scheduleSave();
   });
   const moveFrame = dirn => {
     const j = cur + dirn; if (j < 0 || j >= project.frames.length) return;
@@ -1079,6 +1305,7 @@ function wire() {
       audioEl.src = v;
       $('musicState').textContent = 'Track: ' + name + ' (CC BY 4.0 — credit Kevin MacLeod if you publish)';
     }
+    refreshWaveform();
     scheduleSave();
   });
   $('musicFile').addEventListener('change', async () => {
@@ -1088,7 +1315,31 @@ function wire() {
     audioEl.src = URL.createObjectURL(f);
     $('musicSel').value = '';
     $('musicState').textContent = 'Track: ' + f.name + ' (your file — stays on your device)';
+    refreshWaveform();
     scheduleSave();
+  });
+  /* tween assist */
+  $('btnTween').addEventListener('click', applyTween);
+  /* scenes */
+  $('btnSplitScene').addEventListener('click', () => {
+    const name = prompt('Name for the new scene starting at frame ' + (cur + 1) + ':', 'Scene ' + (project.scenes.length + 1));
+    if (name === null) return;
+    const split = C.splitScenesAt(project.scenes, cur, name.trim() || undefined);
+    if (!split) { toast('The current frame is already the start of a scene — move to a later frame to split'); return; }
+    project.scenes = split;
+    refreshScenesPanel(); scheduleSave();
+    toast('Scene split at frame ' + (cur + 1));
+  });
+  /* waveform seek: click the waveform to preview from that audio time */
+  $('waveform').addEventListener('click', e => {
+    if (!waveDur) return;
+    const r = e.target.getBoundingClientRect();
+    const t = ((e.clientX - r.left) / r.width) * waveDur;
+    playTick = C.tickAtAudioTime(t, project.fps);
+    const idx = C.frameAtAudioTime(project.frames, project.fps, t);
+    if (idx >= 0) selectFrame(idx);
+    if (playing) { try { audioEl.currentTime = t; } catch (err) {} }
+    drawWaveform();
   });
   /* demos */
   document.querySelectorAll('[data-demo]').forEach(b => b.addEventListener('click', () => loadDemo(b.dataset.demo)));
@@ -1105,7 +1356,7 @@ function wire() {
 wire();
 const restored = await restore();
 if (!restored) loadDemo('wave');
-syncHeader(); refreshLayers(); refreshObjPanel(); rebuildStrip(); selectFrame(0); refreshProjectsPanel();
+syncHeader(); refreshLayers(); refreshObjPanel(); rebuildStrip(); selectFrame(0); refreshProjectsPanel(); refreshScenesPanel();
 if (restored) { refreshStage(); toast('Your saved project was restored — all your cartoons live in My Projects'); }
 
 /* Test/automation API */
@@ -1116,6 +1367,9 @@ window.ToonMint = {
   selectFrame, loadDemo, renderFrameBlob,
   listProjects: () => projectIndex.map(m => ({ ...m })),
   resumeProject, deleteProject,
+  applyTween, refreshScenesPanel, refreshWaveform,
+  get scenes() { return project.scenes; },
+  get sceneLibrary() { return sceneLibrary; },
   get currentProjectId() { return currentProjectId; },
   exportMP4: (opts = {}) => exportVideo('mp4', { throwOnError: true, ...opts }),
   exportGIF: (opts = {}) => exportVideo('gif', { throwOnError: true, ...opts }),

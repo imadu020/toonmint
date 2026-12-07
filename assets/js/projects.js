@@ -7,6 +7,7 @@
 /* Storage keys (IndexedDB 'kv' store, shared with the legacy autosave). */
 export const INDEX_KEY = 'projects-index-v2';
 export const LEGACY_KEY = 'project-v1'; // pre-library single-project autosave
+export const SCENE_LIB_KEY = 'scene-library-v1'; // reusable scenes, shared across projects
 export const projectKey = id => 'proj:' + id;
 
 /* One index entry: just enough to render the "My Projects" list without

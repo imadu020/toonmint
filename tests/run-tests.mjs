@@ -233,5 +233,138 @@ test('projects: legacy single-project autosave migrates into the library', () =>
   assert.equal(P.migrateLegacy({ cellData: {} }, 'x', 1), null, 'no project = nothing to migrate');
 });
 
+/* --- Tween Assist: baked in-betweens --- */
+test('tween: midpoint frame gets the exact interpolated transform', () => {
+  const kfs = [{ frame: 0, state: { x: 0, y: 100, rotation: 0, scale: 1, opacity: 1 }, easing: 'linear' }];
+  const end = C.tweenEndState(kfs[0].state, 200, -100, 3, 90);
+  assert.ok(near(end.x, 200) && near(end.y, 0) && near(end.scale, 3) && near(end.rotation, 90));
+  const baked = C.bakeTweenKeyframes(kfs, 0, 4, end, 'linear');
+  assert.equal(baked.length, 5, 'one baked keyframe per frame A..B');
+  assert.deepEqual(baked.map(k => k.frame), [0, 1, 2, 3, 4]);
+  const mid = baked.find(k => k.frame === 2).state;
+  assert.ok(near(mid.x, 100) && near(mid.y, 50) && near(mid.scale, 2) && near(mid.rotation, 45),
+    'midpoint is exactly halfway on every channel');
+  // baked frames are ordinary keyframes: stateAtFrame reads them back exactly
+  assert.ok(near(C.stateAtFrame(baked, 2).x, 100));
+  assert.equal(kfs.length, 1, 'input keyframes not mutated');
+});
+test('tween: ease-in-out endpoints are exact, outside keyframes preserved', () => {
+  const A = { x: 10, y: 20, rotation: 350, scale: 1, opacity: 1 };
+  const B = { x: 110, y: 220, rotation: 10, scale: 2, opacity: 0.5 };
+  const kfs = [
+    { frame: 0, state: A, easing: 'linear' },
+    { frame: 12, state: { x: 999, y: 0, rotation: 0, scale: 1, opacity: 1 }, easing: 'linear' },
+  ];
+  const baked = C.bakeTweenKeyframes(kfs, 0, 6, B, 'easeInOutQuad');
+  const first = baked.find(k => k.frame === 0).state;
+  const last = baked.find(k => k.frame === 6).state;
+  assert.ok(near(first.x, A.x) && near(first.y, A.y) && near(first.scale, 1) && near(first.opacity, 1), 'eased start == A exactly');
+  assert.ok(near(last.x, B.x) && near(last.y, B.y) && near(last.scale, 2) && near(last.opacity, 0.5), 'eased end == B exactly');
+  assert.ok(near(last.rotation, 370), 'rotation takes the short path to the same angle');
+  assert.ok(baked.some(k => k.frame === 12 && k.state.x === 999), 'keyframes outside the tween range survive');
+  const easedMid = baked.find(k => k.frame === 2).state;
+  assert.ok(easedMid.x < 10 + (100 * (2 / 6)) + 1e-9, 'ease-in-out starts slower than linear');
+});
+
+/* --- Audio: timing map, waveform peaks, persistence --- */
+test('audio: preview frame timing maps to audio time (and back)', () => {
+  const frames = [{ hold: 2 }, { hold: 1 }, { hold: 3 }]; // 6 ticks
+  assert.ok(near(C.audioTimeAtTick(6, 12), 0.5), '6 ticks at 12fps = 0.5s');
+  assert.ok(near(C.tickAtAudioTime(0.5, 12), 6), '0.5s at 12fps = tick 6');
+  assert.equal(C.frameAtAudioTime(frames, 12, 0), 0);
+  assert.equal(C.frameAtAudioTime(frames, 12, 2 / 12), 1, 'tick 2 is frame 1');
+  assert.equal(C.frameAtAudioTime(frames, 12, 3 / 12), 2, 'tick 3 is frame 2');
+  assert.equal(C.frameAtAudioTime(frames, 12, 5.9 / 12), 2);
+  for (let tick = 0; tick < 6; tick++) {
+    assert.equal(C.frameAtAudioTime(frames, 12, C.audioTimeAtTick(tick, 12)), C.frameIndexAtTick(frames, tick),
+      'round-trip tick ' + tick);
+  }
+});
+test('audio: waveform peaks are exact per bucket', () => {
+  const data = new Float32Array([0, 0.5, -0.25, 1, -1, 0.25, 0, 0]);
+  const peaks = C.peaksFromChannelData(data, 4);
+  assert.equal(peaks.length, 4);
+  assert.deepEqual(peaks[0], { min: 0, max: 0.5 });
+  assert.deepEqual(peaks[1], { min: -0.25, max: 1 });
+  assert.deepEqual(peaks[2], { min: -1, max: 0.25 });
+  assert.deepEqual(peaks[3], { min: 0, max: 0 });
+  assert.deepEqual(C.peaksFromChannelData(new Float32Array(0), 4), []);
+});
+test('audio: attachment persists with the project payload', () => {
+  const p = C.makeProject('16:9');
+  p.audio = { kind: 'file', name: 'my-track.mp3' };
+  const payload = { project: p, cellData: {}, audioFileBlob: { fake: 'blob-stand-in' } };
+  const stored = JSON.parse(JSON.stringify({ ...payload, audioFileBlob: null }));
+  assert.equal(stored.project.audio.kind, 'file');
+  assert.equal(stored.project.audio.name, 'my-track.mp3');
+  assert.ok(P.isResumable(stored), 'project with an audio track still resumes');
+  assert.equal(P.SCENE_LIB_KEY, 'scene-library-v1');
+});
+
+/* --- Scenes: migration, split, reorder, reuse --- */
+test('scenes: legacy project migrates to a single "Scene 1"', () => {
+  const p = C.makeProject('16:9');
+  p.frames.push(C.makeFrame(1), C.makeFrame(2));
+  delete p.scenes; // a pre-scenes save
+  const scenes = C.ensureScenes(p);
+  assert.equal(scenes.length, 1);
+  assert.equal(scenes[0].name, 'Scene 1');
+  assert.equal(scenes[0].length, 3, 'the one scene covers every frame');
+  const fresh = C.makeProject('16:9');
+  assert.equal(fresh.scenes.length, 1, 'new projects start with one scene');
+  const corrupt = C.ensureScenes({ frames: p.frames, scenes: [{ name: 'X', length: 99 }] });
+  assert.equal(corrupt[0].length, 3, 'a scenes list that does not tile the timeline is rebuilt');
+});
+test('scenes: split + reorder keeps every frame exactly once', () => {
+  const p = C.makeProject('16:9');
+  while (p.frames.length < 6) p.frames.push(C.makeFrame(1));
+  p.scenes = C.ensureScenes(p);
+  const split = C.splitScenesAt(p.scenes, 2, 'Middle');
+  assert.equal(split.length, 2);
+  assert.deepEqual(C.sceneRanges(split).map(r => [r.start, r.end]), [[0, 2], [2, 6]]);
+  const split2 = C.splitScenesAt(split, 4, 'End');
+  assert.equal(split2.length, 3);
+  assert.equal(C.splitScenesAt(split2, 2), null, 'splitting on a boundary is a no-op');
+  assert.equal(C.splitScenesAt(split2, 0), null);
+  const idsBefore = p.frames.map(f => f.id).sort();
+  const reordered = C.reorderSceneList(split2, 0, 2);
+  const { frames, map } = C.frameOrderForScenes(p.frames, split2, reordered);
+  assert.equal(frames.length, 6);
+  assert.deepEqual(frames.map(f => f.id).sort(), idsBefore, 'every frame exactly once after reorder');
+  frames.forEach((f, newIdx) => assert.equal(map[p.frames.indexOf(f)], newIdx, 'index map is consistent'));
+  assert.deepEqual(C.sceneRanges(reordered).map(r => r.name), ['Middle', 'End', 'Scene 1']);
+  // frame insert/delete bookkeeping keeps the tiling exact
+  let sc = C.sceneInsertFrame(split2, 0);
+  assert.equal(sc.reduce((s, x) => s + x.length, 0), 7);
+  sc = C.sceneRemoveFrame(sc, 0);
+  assert.equal(sc.reduce((s, x) => s + x.length, 0), 6);
+  assert.equal(C.sceneIndexAtFrame(split2, 3), 1);
+});
+test('scenes: extract + insert reuses a scene in another project', () => {
+  const src = C.makeProject('16:9');
+  while (src.frames.length < 4) src.frames.push(C.makeFrame(1));
+  src.scenes = C.splitScenesAt(C.ensureScenes(src), 2, 'Second half');
+  const cellData = {};
+  cellData[src.frames[2].id + '|' + src.layers[1].id] = 'data:image/png;base64,AAA';
+  cellData[src.frames[0].id + '|' + src.layers[1].id] = 'data:image/png;base64,BBB';
+  const obj = C.makeObject('shape', src.layers[1].id, 2, { x: 5, y: 6, rotation: 0, scale: 1, opacity: 1 }, { kind: 'rect' });
+  obj.keyframes.push({ frame: 3, state: { x: 50, y: 6, rotation: 0, scale: 1, opacity: 1 }, easing: 'linear' });
+  src.objects.push(obj);
+  const payload = C.extractSceneData(src, cellData, 1);
+  assert.equal(payload.name, 'Second half');
+  assert.equal(payload.frames.length, 2);
+  assert.deepEqual(Object.keys(payload.cells), ['0|1'], 'only the scene\'s own cells are extracted');
+  assert.equal(payload.objects.length, 1);
+  assert.deepEqual(payload.objects[0].keyframes.map(k => k.frame), [0, 1], 'keyframes become scene-relative');
+  const dst = C.makeProject('1:1');
+  const built = C.insertSceneData(dst, payload, dst.frames.length, dst.layers.map(l => l.id));
+  assert.equal(built.frames.length, 2);
+  assert.equal(built.scene.length, 2);
+  assert.deepEqual(Object.keys(built.cellData), [built.frames[0].id + '|' + dst.layers[1].id],
+    'cells land on the new frames and the target project\'s layers');
+  assert.equal(built.objects[0].keyframes[0].frame, 1, 'keyframes shift to the insertion point');
+  assert.ok(!src.frames.some(f => f.id === built.frames[0].id), 'inserted frames get fresh ids');
+});
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

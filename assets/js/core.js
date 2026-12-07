@@ -176,6 +176,210 @@ export function tickMap(frames) {
   return out;
 }
 
+/* --- Tween Assist ---
+   The user sets an end transform for frame B; the engine bakes one
+   ordinary keyframe per frame from A to B, so every generated frame is a
+   normal editable keyframe afterwards (it can be moved, re-eased or
+   deleted like any hand-set keyframe). */
+export function tweenEndState(stateA, dx = 0, dy = 0, scale = null, rotation = null) {
+  return {
+    ...JSON.parse(JSON.stringify(stateA)),
+    x: (stateA.x || 0) + dx,
+    y: (stateA.y || 0) + dy,
+    scale: scale === null || scale === undefined ? (stateA.scale ?? 1) : scale,
+    rotation: rotation === null || rotation === undefined ? (stateA.rotation || 0) : rotation,
+  };
+}
+/* Bake keyframes for frames A..B (inclusive) into an object's keyframe
+   list. Keyframes outside [A, B] are kept untouched; any keyframes that
+   were inside the range are replaced by the baked ones. Returns a new
+   sorted array; the input is not mutated. */
+export function bakeTweenKeyframes(keyframes, frameA, frameB, stateB, easingName = 'linear') {
+  const a = Math.min(frameA, frameB), b = Math.max(frameA, frameB);
+  const stateA = stateAtFrame(keyframes, a);
+  if (!stateA) return keyframes ? [...keyframes] : [];
+  const steps = b - a;
+  const baked = generateInBetweens(stateA, stateB, steps, easingName)
+    .map((state, i) => ({ frame: a + i, state: JSON.parse(JSON.stringify(state)), easing: 'linear' }));
+  const kept = (keyframes || []).filter(k => k.frame < a || k.frame > b);
+  return [...kept, ...baked].sort((x, y) => x.frame - y.frame);
+}
+
+/* --- Audio timing + waveform ---
+   Preview time and audio time are the same clock: one tick = 1/fps
+   seconds, and frame holds are counted in ticks. */
+export const audioTimeAtTick = (tick, fps) => tick / fps;
+export const tickAtAudioTime = (seconds, fps) => seconds * fps;
+export function frameAtAudioTime(frames, fps, seconds) {
+  return frameIndexAtTick(frames, Math.floor(tickAtAudioTime(seconds, fps)));
+}
+/* Waveform peaks from decoded channel data: one {min, max} per bucket. */
+export function peaksFromChannelData(data, buckets = 360) {
+  const out = [];
+  if (!data || !data.length || buckets < 1) return out;
+  const per = data.length / buckets;
+  for (let i = 0; i < buckets; i++) {
+    const start = Math.floor(i * per), end = Math.max(start + 1, Math.floor((i + 1) * per));
+    let min = Infinity, max = -Infinity;
+    for (let j = start; j < end && j < data.length; j++) {
+      const v = data[j];
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
+    out.push({ min: min === Infinity ? 0 : min, max: max === -Infinity ? 0 : max });
+  }
+  return out;
+}
+
+/* --- Scenes ---
+   A project is an ordered list of named scenes; each scene owns a
+   contiguous run of frames (its `length`). The scenes always tile the
+   whole timeline exactly: sum(lengths) === frames.length. Legacy
+   projects (saved before scenes existed) migrate to a single scene
+   named "Scene 1" covering every frame. */
+export function makeScene(name, length = 1) {
+  return { id: uid('scene'), name: name || 'Scene', length: Math.max(0, Math.round(length) || 0) };
+}
+export function scenesAreValid(scenes, frameCount) {
+  return Array.isArray(scenes) && scenes.length > 0 &&
+    scenes.every(s => s && typeof s.name === 'string' && Number.isFinite(s.length) && s.length >= 0) &&
+    scenes.reduce((sum, s) => sum + s.length, 0) === frameCount;
+}
+export function ensureScenes(project) {
+  const n = project && Array.isArray(project.frames) ? project.frames.length : 0;
+  if (project && scenesAreValid(project.scenes, n)) return project.scenes;
+  return [makeScene('Scene 1', n)];
+}
+/* [{ id, name, start, end, length }] with end exclusive. */
+export function sceneRanges(scenes) {
+  const out = []; let start = 0;
+  for (const s of scenes || []) { out.push({ id: s.id, name: s.name, start, end: start + s.length, length: s.length }); start += s.length; }
+  return out;
+}
+export function sceneIndexAtFrame(scenes, frameIdx) {
+  const ranges = sceneRanges(scenes);
+  for (let i = 0; i < ranges.length; i++) if (frameIdx >= ranges[i].start && frameIdx < ranges[i].end) return i;
+  return ranges.length - 1;
+}
+/* Split the scene containing frameIdx so a new scene starts exactly at
+   frameIdx. Returns a new array, or null when frameIdx is already a
+   scene boundary (or outside the timeline). */
+export function splitScenesAt(scenes, frameIdx, nameForNew) {
+  const ranges = sceneRanges(scenes);
+  const total = ranges.length ? ranges[ranges.length - 1].end : 0;
+  if (frameIdx <= 0 || frameIdx >= total) return null;
+  const i = sceneIndexAtFrame(scenes, frameIdx);
+  const r = ranges[i];
+  if (frameIdx === r.start) return null;
+  const out = (scenes || []).map(s => ({ ...s }));
+  const orig = out[i];
+  const second = makeScene(nameForNew || ('Scene ' + (out.length + 1)), r.end - frameIdx);
+  orig.length = frameIdx - r.start;
+  out.splice(i + 1, 0, second);
+  return out;
+}
+export function renameSceneIn(scenes, id, name) {
+  return (scenes || []).map(s => (s.id === id ? { ...s, name: String(name || s.name) } : { ...s }));
+}
+/* Move the scene at fromIdx to toIdx. Returns a new array. */
+export function reorderSceneList(scenes, fromIdx, toIdx) {
+  const out = (scenes || []).map(s => ({ ...s }));
+  if (fromIdx < 0 || fromIdx >= out.length || toIdx < 0 || toIdx >= out.length) return out;
+  const [moved] = out.splice(fromIdx, 1);
+  out.splice(toIdx, 0, moved);
+  return out;
+}
+/* Reorder the frame array to match a new scene order. Returns
+   { frames, map } where map[oldIndex] = newIndex (for keyframe remaps).
+   Every frame appears exactly once — scenes tile the timeline, so the
+   blocks partition the frames. */
+export function frameOrderForScenes(frames, scenes, newScenes) {
+  const rangesById = new Map(sceneRanges(scenes).map(r => [r.id, r]));
+  const out = []; const map = new Array(frames.length);
+  for (const s of newScenes) {
+    const r = rangesById.get(s.id); if (!r) continue;
+    for (let i = r.start; i < r.end; i++) { map[i] = out.length; out.push(frames[i]); }
+  }
+  return { frames: out, map };
+}
+/* A frame was inserted right after index `afterIdx` (or at the start
+   when afterIdx < 0): the scene that owned that position grows by one. */
+export function sceneInsertFrame(scenes, afterIdx) {
+  const out = (scenes || []).map(s => ({ ...s }));
+  if (!out.length) return [makeScene('Scene 1', 1)];
+  const i = afterIdx < 0 ? 0 : sceneIndexAtFrame(out, afterIdx);
+  out[Math.max(0, i)].length += 1;
+  return out;
+}
+/* A frame at idx was deleted: its scene shrinks; an emptied scene is
+   removed unless it is the only scene left. */
+export function sceneRemoveFrame(scenes, idx) {
+  const out = (scenes || []).map(s => ({ ...s }));
+  if (!out.length) return out;
+  const i = Math.max(0, sceneIndexAtFrame(out, idx));
+  out[i].length = Math.max(0, out[i].length - 1);
+  if (out[i].length === 0 && out.length > 1) out.splice(i, 1);
+  return out;
+}
+/* Extract one scene as a portable payload (for the cross-project scene
+   library). cellData is the studio's { "frameId|layerId": dataURL } map.
+   Positions inside the payload are scene-relative (frame 0 = scene
+   start, layers by index) so it can land in any project. */
+export function extractSceneData(project, cellData, sceneIdx) {
+  const scenes = ensureScenes(project);
+  const range = sceneRanges(scenes)[sceneIdx];
+  if (!range) return null;
+  const cells = {};
+  for (let f = range.start; f < range.end; f++) {
+    project.layers.forEach((layer, li) => {
+      const url = (cellData || {})[project.frames[f].id + '|' + layer.id];
+      if (url) cells[(f - range.start) + '|' + li] = url;
+    });
+  }
+  const objects = [];
+  for (const o of project.objects || []) {
+    const li = project.layers.findIndex(l => l.id === o.layerId);
+    if (li < 0) continue;
+    const inside = (o.keyframes || []).filter(k => k.frame >= range.start && k.frame < range.end);
+    if (!inside.length) continue;
+    const kfs = inside.map(k => ({ frame: k.frame - range.start, state: JSON.parse(JSON.stringify(k.state)), easing: k.easing || 'linear' }));
+    if (kfs[0].frame !== 0) {
+      const st = stateAtFrame(o.keyframes, range.start);
+      if (st) kfs.unshift({ frame: 0, state: JSON.parse(JSON.stringify(st)), easing: 'linear' });
+    }
+    objects.push({ type: o.type, layerIdx: li, props: JSON.parse(JSON.stringify(o.props || {})), keyframes: kfs });
+  }
+  return {
+    name: range.name,
+    layerNames: project.layers.map(l => l.name),
+    frames: project.frames.slice(range.start, range.end).map(f => ({ hold: f.hold || 1 })),
+    cells, objects,
+  };
+}
+/* Build the frames/objects/cells to append when a saved scene payload is
+   inserted into `project` at frame index insertAt. layerIds[i] is the
+   target layer for payload layer i. Pure: returns new objects; frame and
+   object ids are freshly minted so nothing collides. */
+export function insertSceneData(project, payload, insertAt, layerIds) {
+  const frames = (payload.frames || []).map(f => { const nf = makeFrame(f.hold || 1); return nf; });
+  const cellData = {};
+  for (const [key, url] of Object.entries(payload.cells || {})) {
+    const [rel, li] = key.split('|');
+    const fr = frames[Number(rel)]; const layerId = layerIds[Number(li)];
+    if (fr && layerId) cellData[fr.id + '|' + layerId] = url;
+  }
+  const objects = (payload.objects || []).map(o => ({
+    id: uid('obj'), type: o.type, layerId: layerIds[o.layerIdx] || layerIds[0],
+    props: JSON.parse(JSON.stringify(o.props || {})),
+    keyframes: (o.keyframes || []).map(k => ({
+      frame: insertAt + k.frame,
+      state: JSON.parse(JSON.stringify(k.state)),
+      easing: k.easing || 'linear',
+    })).sort((a, b) => a.frame - b.frame),
+  })).filter(o => o.layerId && o.keyframes.length);
+  return { frames, cellData, objects, scene: makeScene(payload.name || 'Scene', frames.length) };
+}
+
 /* --- Project model --- */
 let _uid = 1;
 export const uid = (prefix = 'id') => prefix + '_' + (_uid++) + '_' + Math.random().toString(36).slice(2, 7);
@@ -216,6 +420,7 @@ export function makeProject(presetKey = '16:9') {
     transparent: false,
     layers: [bg, main, fg],
     frames: [makeFrame(1)],
+    scenes: [makeScene('Scene 1', 1)],
     objects: [],
     audio: null, // { kind:'builtin'|'file', src, name }
   };

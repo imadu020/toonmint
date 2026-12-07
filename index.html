@@ -50,7 +50,7 @@ gtag('config', 'G-9315EXVFN3');
   <h1>Make your own cartoon — <span class="accent">free, right in your browser</span></h1>
   <p class="sub">Draw frame by frame with onion skin, or pose the built-in stickman at two moments and let ToonMint generate the in-betweens. Add music, speech bubbles and titles, then download your cartoon as an MP4 or GIF. ToonMint is completely free, needs no sign-up and works entirely in your browser — nothing is uploaded. Your cartoons auto-save as you work, so you can close the tab and pick up where you left off from <strong>My Projects</strong> below.</p>
   <div class="badges">
-    <span>✓ Free</span><span>✓ No sign-up</span><span>✓ Works in your browser</span><span>✓ Nothing is uploaded</span><span>✓ MP4 + GIF export</span><span>✓ Auto-tween pose mode</span><span>✓ My Projects — resume any time</span>
+    <span>✓ Free</span><span>✓ No sign-up</span><span>✓ Works in your browser</span><span>✓ Nothing is uploaded</span><span>✓ MP4 + GIF export</span><span>✓ Auto-tween pose mode</span><span>✓ My Projects — resume any time</span><span>✓ Tween Assist in-betweens</span><span>✓ Your own MP3/WAV track, synced</span><span>✓ Named scenes, reusable across projects</span>
   </div>
 </section>
 
@@ -171,6 +171,43 @@ gtag('config', 'G-9315EXVFN3');
       </div>
 
       <div class="panel">
+        <h3>Tween Assist</h3>
+        <p class="small-note">On any frame, set where the selected object — or your drawing on the active layer — should end up on a later frame. ToonMint generates the in-betweens, and every generated frame stays a normal editable frame: redraw or re-pose over any of them.</p>
+        <div class="row">
+          <label>To frame <input type="number" id="tweenTo" min="2" max="3600" value="5" style="width:64px"></label>
+          <label>Easing
+            <select id="tweenEasing">
+              <option value="linear">Linear</option>
+              <option value="easeInOut">Ease in-out</option>
+            </select>
+          </label>
+        </div>
+        <div class="row">
+          <label>Move X <input type="number" id="tweenDx" value="200" style="width:70px"></label>
+          <label>Move Y <input type="number" id="tweenDy" value="0" style="width:70px"></label>
+        </div>
+        <div class="row">
+          <label>End scale % <input type="number" id="tweenScale" min="5" max="500" placeholder="same" style="width:70px"></label>
+          <label>End rotation ° <input type="number" id="tweenRot" min="-720" max="720" placeholder="same" style="width:70px"></label>
+        </div>
+        <div class="row">
+          <button class="btn small primary" id="btnTween" type="button">✦ Generate in-betweens</button>
+        </div>
+        <p class="small-note">Move X/Y are offsets from the start frame. Drawing tweens replace the active layer's cells between the two frames — your start frame is never touched.</p>
+      </div>
+
+      <div class="panel">
+        <h3>Scenes</h3>
+        <div id="sceneList"></div>
+        <div class="row">
+          <button class="btn small" id="btnSplitScene" type="button">✂ Split scene at current frame</button>
+        </div>
+        <p class="small-note">Split your cartoon into named scenes, reorder them with ↑ ↓ (every frame is kept), and save a scene to the library to reuse it in other projects — everything stays on this device.</p>
+        <h3 style="margin-top:10px">Scene library</h3>
+        <div id="sceneLibList"></div>
+      </div>
+
+      <div class="panel">
         <h3>Music</h3>
         <div class="row">
           <select id="musicSel">
@@ -182,9 +219,10 @@ gtag('config', 'G-9315EXVFN3');
           </select>
         </div>
         <div class="row">
-          <label class="small-note">Or your own file <input type="file" id="musicFile" accept="audio/*"></label>
+          <label class="small-note">Or your own MP3/WAV file <input type="file" id="musicFile" accept="audio/mpeg,audio/wav,audio/x-wav,.mp3,.wav"></label>
         </div>
         <p class="small-note" id="musicState">No track selected. Built-in tracks are CC BY 4.0 — credit Kevin MacLeod if you publish.</p>
+        <p class="small-note">Your track's waveform appears under the frame strip, preview playback stays in sync with the frames, and the track is mixed into MP4 exports. GIF exports are silent (GIFs carry no audio).</p>
       </div>
 
       <div class="panel">
@@ -217,12 +255,16 @@ gtag('config', 'G-9315EXVFN3');
           <button class="btn small" id="btnExportSprite" type="button">PNG sprite sheet</button>
           <button class="btn small" id="btnExportFrame" type="button">PNG this frame</button>
         </div>
-        <p class="small-note">MP4/GIF rendering uses FFmpeg.wasm, loaded on demand (~32 MB, cached by your browser). Long animations render slowly on weak devices — up to 3,600 frames (5 min at 12 FPS) per export.</p>
+        <p class="small-note">MP4/GIF rendering uses FFmpeg.wasm, loaded on demand (~32 MB, cached by your browser). Long animations render slowly on weak devices — up to 3,600 frames (5 min at 12 FPS) per export. <strong>GIF export is silent</strong> — your music track is included in MP4 exports only.</p>
       </div>
     </div>
   </div>
 
   <div class="filmstrip" id="filmstrip"></div>
+  <div class="wave-wrap" id="waveWrap" style="display:none">
+    <canvas id="waveform" width="1100" height="48"></canvas>
+    <span class="small-note">Audio waveform — the line marks where the preview clock is in the track. Click the waveform to preview from that point.</span>
+  </div>
   <div class="frame-actions">
     <button class="btn small" id="btnAddFrame" type="button">+ Frame</button>
     <button class="btn small" id="btnDupFrame" type="button">Duplicate</button>
