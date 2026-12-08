@@ -33,4 +33,10 @@ node tools/render-proof.mjs   # needs playwright-core + a Chromium build (fleet 
 
 ## Notes
 - IndexNow key file: `8c2d451b796b1246461a22264085facb.txt`
-- No GA / Adsterra yet (fleet chain runs later, as with CutMint/SoundMint).
+- GA4 (`G-9315EXVFN3`) and Adsterra (site 6255146) are wired. Ads load via
+  `assets/js/ads.js`: `page-top` 728×90 banner on all pages, `in-content`
+  300×250 below the studio on the homepage, `page-bottom` 300×250 + Native
+  banner below content — never inside or over the studio. The footer
+  Smartlink opens once per session, in a new tab, alongside a genuine export
+  download; the download itself is never blocked or delayed. No popunder,
+  no social bar.

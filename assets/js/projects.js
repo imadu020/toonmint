@@ -56,3 +56,38 @@ export function isResumable(payload) {
     Array.isArray(payload.project.frames) && payload.project.frames.length > 0 &&
     Array.isArray(payload.project.layers) && payload.project.layers.length > 0;
 }
+
+/* --- Project files (U1): export/import a whole project as one JSON file ---
+   The file carries the full project model plus every drawing cell as a
+   dataURL — the same payload shape IndexedDB autosave stores — so an
+   imported file goes through exactly the same validation/migration path
+   as a restore. A file-kind audio track travels as base64 (optional). */
+export const PROJECT_FILE_FORMAT = 'toonmint-project';
+export const PROJECT_FILE_VERSION = 1;
+
+export function buildProjectFile(project, cellData, audio = null) {
+  return {
+    format: PROJECT_FILE_FORMAT,
+    version: PROJECT_FILE_VERSION,
+    project: JSON.parse(JSON.stringify(project)),
+    cellData: { ...(cellData || {}) },
+    audio: audio || null, // { name, type, base64 } | null
+  };
+}
+
+/* Parse + validate a project file. Returns { project, cellData, audio }
+   or null for anything that is not a resumable ToonMint project file. */
+export function parseProjectFile(text) {
+  let data = text;
+  if (typeof text === 'string') { try { data = JSON.parse(text); } catch (e) { return null; } }
+  if (!data || data.format !== PROJECT_FILE_FORMAT) return null;
+  if (!isResumable(data)) return null;
+  const cellData = {};
+  for (const [k, v] of Object.entries(data.cellData || {})) {
+    if (typeof v === 'string' && v.startsWith('data:image/')) cellData[k] = v;
+  }
+  const audio = data.audio && typeof data.audio.base64 === 'string'
+    ? { name: String(data.audio.name || 'audio'), type: String(data.audio.type || ''), base64: data.audio.base64 }
+    : null;
+  return { project: data.project, cellData, audio };
+}

@@ -366,5 +366,76 @@ test('scenes: extract + insert reuses a scene in another project', () => {
   assert.ok(!src.frames.some(f => f.id === built.frames[0].id), 'inserted frames get fresh ids');
 });
 
+/* --- Phase 2: 1080p preset, transitions, pose library, rig variants, project files --- */
+test('presets: 1080p stage preset is 1920x1080 and selectable', () => {
+  assert.deepEqual([C.STAGE_PRESETS['1080p'].w, C.STAGE_PRESETS['1080p'].h], [1920, 1080]);
+  const p = C.makeProject('1080p');
+  assert.equal(p.w, 1920); assert.equal(p.h, 1080); assert.equal(p.preset, '1080p');
+});
+test('transitions: blend window covers the first N frames of a scene, fading in', () => {
+  const scenes = [C.makeScene('A', 4), C.makeScene('B', 4)];
+  assert.equal(C.transitionBlend(scenes, 4), null, 'no transition set = no blend');
+  scenes[1].transition = { type: 'fade', duration: 3 };
+  assert.equal(C.transitionBlend(scenes, 0), null, 'first scene never blends');
+  assert.equal(C.transitionBlend(scenes, 3), null, 'last frame of scene A is pure A');
+  const b0 = C.transitionBlend(scenes, 4);
+  assert.equal(b0.prevFrame, 3, 'blends from the previous scene\'s last frame');
+  assert.ok(near(b0.alpha, 0.25) && near(b0.prevAlpha, 0.75), 'first boundary frame is mostly the old scene');
+  const b2 = C.transitionBlend(scenes, 6);
+  assert.ok(near(b2.alpha, 0.75), 'blend progresses across the window');
+  assert.equal(C.transitionBlend(scenes, 7), null, 'window ends after duration frames');
+  scenes[1].transition = { type: 'dissolve', duration: 2 };
+  assert.ok(C.transitionBlend(scenes, 4), 'dissolve uses the same honest crossfade window');
+});
+test('pose library: every preset + walk pose yields a finite skeleton', () => {
+  for (const [name, pose] of Object.entries(C.POSE_PRESETS)) {
+    const sk = C.computeSkeleton(pose);
+    for (const k of Object.keys(sk)) assert.ok(Number.isFinite(sk[k].x) && Number.isFinite(sk[k].y), name + '.' + k);
+  }
+  assert.deepEqual(Object.keys(C.POSE_PRESETS).sort(), ['jump', 'point', 'sit', 'wave']);
+  assert.equal(C.WALK_CYCLE.length, 4, 'walk cycle is a 4-pose set');
+  assert.notEqual(C.WALK_CYCLE[0].thighL, C.WALK_CYCLE[2].thighL, 'walk poses alternate legs');
+  for (const pose of C.WALK_CYCLE) {
+    const sk = C.computeSkeleton(pose);
+    assert.ok(Number.isFinite(sk.footL.x) && Number.isFinite(sk.footR.x));
+  }
+  assert.equal(C.POSE_PRESETS.wave.upperArmR, -55, 'wave preset matches the demo wave pose');
+});
+test('rig variants: chunky changes segment lengths, FK lengths follow the variant', () => {
+  const pose = C.defaultPose(0, 0);
+  const classic = C.computeSkeleton(pose, C.rigLengths('classic'));
+  const chunky = C.computeSkeleton(pose, C.rigLengths('chunky'));
+  const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  assert.ok(near(d(chunky.hip, chunky.chest), C.RIG_VARIANTS.chunky.torso, 1e-6));
+  assert.ok(near(d(chunky.chest, chunky.elbowL), C.RIG_VARIANTS.chunky.upperArm, 1e-6));
+  assert.ok(chunky.head.y !== classic.head.y, 'chunky head sits at a different height');
+  assert.deepEqual(C.rigLengths('nope'), C.RIG, 'unknown variant falls back to classic lengths');
+  assert.deepEqual(C.computeSkeleton(pose), classic, 'default skeleton is unchanged (classic)');
+});
+test('text styling + props: font stacks are local, prop kinds are the code-drawn set', () => {
+  assert.ok(C.TEXT_FONTS.length >= 4);
+  for (const f of C.TEXT_FONTS) assert.ok(!/https?:|url\(|@import/.test(f.stack), 'no webfont downloads: ' + f.name);
+  assert.deepEqual(C.PROP_KINDS, ['star', 'heart', 'tree', 'house', 'sun', 'cloud', 'flower', 'car']);
+  assert.deepEqual(C.BUBBLE_STYLES, ['rounded', 'cloud', 'thought']);
+});
+test('project files: build/parse round-trip is lossless, junk is rejected', () => {
+  const p = C.makeProject('1080p'); p.name = 'File trip';
+  const rig = C.makeObject('rig', p.layers[1].id, 0, { x: 5, y: 6, rotation: 0, scale: 1, opacity: 1, pose: C.defaultPose() }, { color: '#123456' });
+  p.objects.push(rig);
+  const cellData = { 'f1|l1': 'data:image/png;base64,AAA', 'bad': 'not-a-data-url' };
+  const file = P.buildProjectFile(p, cellData, { name: 'voice.webm', type: 'audio/webm', base64: 'QUJD' });
+  const text = JSON.stringify(file);
+  const back = P.parseProjectFile(text);
+  assert.ok(back, 'own file parses');
+  assert.deepEqual(back.project, p, 'project model survives the round-trip exactly');
+  assert.deepEqual(back.cellData, { 'f1|l1': 'data:image/png;base64,AAA' }, 'only real cell dataURLs are kept');
+  assert.equal(back.audio.base64, 'QUJD');
+  assert.equal(P.parseProjectFile('{"format":"other"}'), null, 'foreign JSON rejected');
+  assert.equal(P.parseProjectFile('not json'), null, 'non-JSON rejected');
+  assert.equal(P.parseProjectFile(JSON.stringify({ format: P.PROJECT_FILE_FORMAT, project: { frames: [] } })), null,
+    'a project file with no frames/layers is not resumable');
+  assert.equal(P.buildProjectFile(p, null).audio, null, 'audio is optional');
+});
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

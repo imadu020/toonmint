@@ -56,22 +56,62 @@ export function defaultPose(x = 0, y = 0) {
 }
 export const POSE_KEYS = ['torso', 'upperArmL', 'foreArmL', 'upperArmR', 'foreArmR', 'thighL', 'shinL', 'thighR', 'shinR'];
 
+/* --- Preset pose library (U6) ---
+   Named poses for the rig, in the same absolute-angle model as
+   defaultPose. Applying one writes ordinary pose keyframes. */
+export const POSE_PRESETS = {
+  wave: { ...defaultPose(), upperArmR: -55, foreArmR: -15 },
+  point: { ...defaultPose(), upperArmR: -35, foreArmR: -30 },
+  jump: { ...defaultPose(), upperArmL: -150, foreArmL: -165, upperArmR: -30, foreArmR: -15, thighL: 55, shinL: 115, thighR: 125, shinR: 65 },
+  sit: { ...defaultPose(), torso: -82, thighL: 2, shinL: 92, thighR: 8, shinR: 96, upperArmL: 70, foreArmL: 60, upperArmR: 110, foreArmR: 120 },
+};
+/* Walk cycle: four poses, applied two frames apart by the studio. */
+export const WALK_CYCLE = [
+  { ...defaultPose(), thighL: 55, shinL: 75, thighR: 118, shinR: 100, upperArmL: 115, foreArmL: 105, upperArmR: 65, foreArmR: 75 },
+  { ...defaultPose(), thighL: 82, shinL: 95, thighR: 92, shinR: 88, upperArmL: 92, foreArmL: 88, upperArmR: 88, foreArmR: 92 },
+  { ...defaultPose(), thighL: 118, shinL: 100, thighR: 55, shinR: 75, upperArmL: 65, foreArmL: 75, upperArmR: 115, foreArmR: 105 },
+  { ...defaultPose(), thighL: 92, shinL: 88, thighR: 82, shinR: 95, upperArmL: 88, foreArmL: 92, upperArmR: 92, foreArmR: 88 },
+];
+
+/* --- Text styling (U7): local/system font stacks only, no downloads --- */
+export const TEXT_FONTS = [
+  { name: 'Default sans', stack: 'Segoe UI, Verdana, sans-serif' },
+  { name: 'Arial', stack: 'Arial, Helvetica, sans-serif' },
+  { name: 'Georgia serif', stack: 'Georgia, "Times New Roman", serif' },
+  { name: 'Courier mono', stack: '"Courier New", Courier, monospace' },
+  { name: 'Trebuchet', stack: '"Trebuchet MS", Verdana, sans-serif' },
+  { name: 'Comic rounded', stack: '"Comic Sans MS", "Comic Neue", cursive, sans-serif' },
+];
+export const BUBBLE_STYLES = ['rounded', 'cloud', 'thought'];
+export const BUBBLE_TAILS = ['left', 'right', 'none'];
+
+/* --- Code-drawn prop kinds (U5) --- */
+export const PROP_KINDS = ['star', 'heart', 'tree', 'house', 'sun', 'cloud', 'flower', 'car'];
+
 /* Forward kinematics: pose -> named joint points. */
-export function computeSkeleton(pose) {
+/* Proportion variants for the rig (U9): same joint model, different
+   segment lengths, so FK/IK work unchanged — only the lengths differ. */
+export const RIG_VARIANTS = {
+  classic: { ...RIG },
+  chunky: { torso: 40, headR: 17, headGap: 5, upperArm: 26, foreArm: 24, thigh: 30, shin: 28 },
+};
+export const rigLengths = name => RIG_VARIANTS[name] || RIG;
+
+export function computeSkeleton(pose, rig = RIG) {
   const hip = { x: pose.x, y: pose.y };
   const td = dir(pose.torso);
-  const chest = { x: hip.x + td.x * RIG.torso, y: hip.y + td.y * RIG.torso };
-  const head = { x: chest.x + td.x * (RIG.headR + RIG.headGap), y: chest.y + td.y * (RIG.headR + RIG.headGap) };
+  const chest = { x: hip.x + td.x * rig.torso, y: hip.y + td.y * rig.torso };
+  const head = { x: chest.x + td.x * (rig.headR + rig.headGap), y: chest.y + td.y * (rig.headR + rig.headGap) };
   const limb = (root, a1, l1, a2, l2) => {
     const d1 = dir(a1);
     const mid = { x: root.x + d1.x * l1, y: root.y + d1.y * l1 };
     const d2 = dir(a2);
     return { mid, end: { x: mid.x + d2.x * l2, y: mid.y + d2.y * l2 } };
   };
-  const armL = limb(chest, pose.upperArmL, RIG.upperArm, pose.foreArmL, RIG.foreArm);
-  const armR = limb(chest, pose.upperArmR, RIG.upperArm, pose.foreArmR, RIG.foreArm);
-  const legL = limb(hip, pose.thighL, RIG.thigh, pose.shinL, RIG.shin);
-  const legR = limb(hip, pose.thighR, RIG.thigh, pose.shinR, RIG.shin);
+  const armL = limb(chest, pose.upperArmL, rig.upperArm, pose.foreArmL, rig.foreArm);
+  const armR = limb(chest, pose.upperArmR, rig.upperArm, pose.foreArmR, rig.foreArm);
+  const legL = limb(hip, pose.thighL, rig.thigh, pose.shinL, rig.shin);
+  const legR = limb(hip, pose.thighR, rig.thigh, pose.shinR, rig.shin);
   return {
     hip, chest, head,
     elbowL: armL.mid, handL: armL.end,
@@ -238,7 +278,30 @@ export function peaksFromChannelData(data, buckets = 360) {
    projects (saved before scenes existed) migrate to a single scene
    named "Scene 1" covering every frame. */
 export function makeScene(name, length = 1) {
-  return { id: uid('scene'), name: name || 'Scene', length: Math.max(0, Math.round(length) || 0) };
+  return {
+    id: uid('scene'), name: name || 'Scene', length: Math.max(0, Math.round(length) || 0),
+    /* Transition INTO this scene from the previous one (U3). `duration`
+       is in frames. 'fade' and 'dissolve' are both rendered as an honest
+       crossfade blend across the boundary. */
+    transition: { type: 'none', duration: 6 },
+  };
+}
+/* Crossfade blend for a frame that sits inside a scene's transition
+   window. Returns { prevFrame, prevAlpha, alpha } — draw the current
+   frame, then draw frame `prevFrame` over it at `prevAlpha` — or null
+   when the frame is not in any transition window. Pure, so preview,
+   thumbnails and every export agree by construction. */
+export function transitionBlend(scenes, frameIdx) {
+  const ranges = sceneRanges(scenes);
+  const si = sceneIndexAtFrame(scenes, frameIdx);
+  if (si <= 0) return null;
+  const tr = (scenes || [])[si] && scenes[si].transition;
+  if (!tr || !tr.type || tr.type === 'none') return null;
+  const dur = Math.max(1, Math.round(tr.duration) || 0);
+  const pos = frameIdx - ranges[si].start;
+  if (pos < 0 || pos >= dur) return null;
+  const alpha = (pos + 1) / (dur + 1);
+  return { prevFrame: ranges[si].start - 1, prevAlpha: 1 - alpha, alpha };
 }
 export function scenesAreValid(scenes, frameCount) {
   return Array.isArray(scenes) && scenes.length > 0 &&
@@ -387,6 +450,7 @@ export function setUidSeed(n) { _uid = n; }
 
 export const STAGE_PRESETS = {
   '16:9': { w: 1280, h: 720, label: 'Landscape 16:9 · 1280×720' },
+  '1080p': { w: 1920, h: 1080, label: 'Full HD 1080p · 1920×1080' },
   '9:16': { w: 720, h: 1280, label: 'Portrait 9:16 · 720×1280' },
   '1:1': { w: 720, h: 720, label: 'Square 1:1 · 720×720' },
 };

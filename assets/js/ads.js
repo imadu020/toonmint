@@ -1,7 +1,10 @@
 /* ToonMint — ad loader. Adsterra wired 5 Dec 2026 (site 6255146).
    page-top = 728x90 banner · in-content = 300x250 banner (below the studio,
    never over the canvas/controls) · page-bottom = 300x250 banner + Native
-   banner (below content). Empty slots remove themselves — nothing shows.
+   banner (below content). Empty slots remove themselves — nothing shows:
+   a slot with no configured code is removed after 4.5s, and a configured
+   slot whose ad never actually appears (network failed or blocked) is
+   removed after the same 4.5s so no dead gap stays on the page.
    No popunder, no social bar.
    Download pattern: the site's real Smartlink (the labelled Sponsored link
    in the footer) opens ONCE per session, in a new tab, alongside a genuine
@@ -36,6 +39,22 @@ window.ADS_CONFIG = {
       old.replaceWith(s);
     });
     slot.classList.add("filled");
+    /* Configured is not the same as filled: if the network fails or is
+       blocked, no ad content ever appears inside the slot. After the same
+       4.5s used for unconfigured slots, collapse the slot so its empty,
+       margined box does not stay on the page forever. A slot counts as
+       filled once real ad content (an iframe, image, link or other embed)
+       exists inside it, or the native banner's container has been filled
+       — the scripts and the still-empty native container the code itself
+       injects do not count. */
+    setTimeout(function () {
+      if (!slot.isConnected) return;
+      var nativeBox = slot.querySelector("[id^='container-']");
+      var nativeFilled = nativeBox && nativeBox.childNodes.length > 0;
+      if (!nativeFilled && !slot.querySelector("iframe, img, a, ins, object, embed, video")) {
+        slot.remove();
+      }
+    }, 4500);
     return true;
   }
   var smartlinkOpened = false;

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ToonMint — Free Online 2D Animation Studio (No Sign-Up)</title>
-<meta name="description" content="ToonMint is a free 2D animation studio that runs entirely in your browser: draw frame by frame with onion skin, pose a stickman and let it tween between poses, add music, and export MP4 or GIF. No sign-up, nothing is uploaded.">
+<title>ToonMint — Free Online Stickman & 2D Animation Studio (No Sign-Up)</title>
+<meta name="description" content="ToonMint is a free 2D animation studio in your browser: draw frame by frame with onion skin, pose a stickman and let it tween between poses, add music, export MP4 or GIF. No sign-up, nothing uploaded.">
 <link rel="canonical" href="https://toonmint.pages.dev/">
 <meta name="google-site-verification" content="4cG-Xgdo_r61ClE7yeh8MrbAPYSqcxFUXi9z2Y-alfo">
 <meta name="msvalidate.01" content="1E87C6B7FD19545AFC1FB12AB9DDC39A">
@@ -22,6 +22,9 @@ gtag('config', 'G-9315EXVFN3');
 <meta property="og:url" content="https://toonmint.pages.dev/">
 <meta property="og:image" content="https://toonmint.pages.dev/assets/og.png">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="ToonMint — Free Online 2D Animation Studio">
+<meta name="twitter:description" content="Draw frame-by-frame animation, pose a stickman and auto-tween the in-betweens, add music, export MP4/GIF. Free, no sign-up, files never leave your device.">
+<meta name="twitter:image" content="https://toonmint.pages.dev/assets/og.png">
 <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="assets/img/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/img/favicon-32.png">
@@ -32,10 +35,7 @@ gtag('config', 'G-9315EXVFN3');
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/style.css">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"WebApplication","name":"ToonMint","url":"https://toonmint.pages.dev/","applicationCategory":"MultimediaApplication","operatingSystem":"Any (web browser)","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"Free client-side 2D animation studio: frame-by-frame drawing with onion skin, layers, a poseable stickman rig with automatic in-between tweening, keyframed shapes/text/speech bubbles, music tracks, and MP4/GIF/PNG export. All processing happens locally on the user's device; nothing is uploaded."}
-</script>
-<script type="application/ld+json">
-{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "name": "ToonMint", "url": "https://toonmint.pages.dev/"}, {"@type": "SoftwareApplication", "name": "ToonMint", "url": "https://toonmint.pages.dev/", "applicationCategory": "MultimediaApplication", "operatingSystem": "Any (web browser)", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "description": "Free client-side 2D animation studio: frame-by-frame drawing with onion skin, layers, a poseable stickman rig with automatic in-between tweening, keyframed shapes/text/speech bubbles, music tracks, and MP4/GIF/PNG export. All processing happens locally on the user's device; nothing is uploaded."}]}
+{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"ToonMint","url":"https://toonmint.pages.dev/"},{"@type":"WebApplication","name":"ToonMint","url":"https://toonmint.pages.dev/","applicationCategory":"MultimediaApplication","operatingSystem":"Any (web browser)","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"Free client-side 2D animation studio: frame-by-frame drawing with onion skin, layers, a poseable stickman rig with automatic in-between tweening, keyframed shapes/text/speech bubbles, music tracks, and MP4/GIF/PNG export. All processing happens locally on the user's device; nothing is uploaded."}]}
 </script>
 </head>
 <body>
@@ -109,11 +109,11 @@ gtag('config', 'G-9315EXVFN3');
     </div>
     <div class="cap">
       <span class="play"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1 L11 6 L2 11 Z" fill="#fff"/></svg></span>
-      <span><strong>The Stickman wave demo</strong> — pose two keyframes and ToonMint tweens every frame between them. Load it from the Demos panel in the studio below.</span>
+      <span><strong>The Stickman wave demo</strong> — it loads automatically the first time you open ToonMint, so just scroll to the studio below and press Play: ToonMint tweens every frame between the two poses. Reload it any time from the Demos panel.</span>
     </div>
   </div>
   <div class="proof">
-    <div class="stat"><div class="num">4</div><div class="lab">export formats — MP4, GIF, PNG sprite sheet and a single PNG frame</div></div>
+    <div class="stat"><div class="num">5</div><div class="lab">export formats — MP4, WebM, GIF, PNG sprite sheet and a single PNG frame</div></div>
     <div class="stat"><div class="num">3,600</div><div class="lab">frames per export — five minutes at 12 FPS, rendered on your device</div></div>
     <div class="stat"><div class="num">4</div><div class="lab">built-in music loops by Kevin MacLeod (CC BY 4.0), or use your own MP3/WAV</div></div>
     <div class="stat"><div class="num">0</div><div class="lab">uploads — drawing, posing and rendering never leave your device</div></div>
@@ -124,6 +124,22 @@ gtag('config', 'G-9315EXVFN3');
 <div class="ad-slot leader-slot" data-slot="page-top"></div>
 
 <main id="studio">
+  <div class="starter-hint" id="starterHint">
+    <p><span class="step">1</span> · Draw or add a stickman → <span class="step">2</span> · Add frames and poses → <span class="step">3</span> · Press Play, then Export your MP4 or GIF</p>
+    <button class="starter-hint-x" id="starterHintX" type="button" aria-label="Dismiss starter hint">✕</button>
+  </div>
+  <script>
+  (function () {
+    var bar = document.getElementById('starterHint');
+    if (!bar) return;
+    try { if (sessionStorage.getItem('toonmint-hint-dismissed')) bar.hidden = true; } catch (e) {}
+    var x = document.getElementById('starterHintX');
+    if (x) x.addEventListener('click', function () {
+      bar.hidden = true;
+      try { sessionStorage.setItem('toonmint-hint-dismissed', '1'); } catch (e) {}
+    });
+  })();
+  </script>
   <div class="transport">
     <button id="btnPlay" class="btn primary" type="button">▶ Play</button>
     <button id="btnStop" class="btn" type="button">■ Stop</button>
@@ -134,6 +150,7 @@ gtag('config', 'G-9315EXVFN3');
     <label>Stage
       <select id="presetSel">
         <option value="16:9">Landscape 16:9 · 1280×720</option>
+        <option value="1080p">Full HD 1080p · 1920×1080</option>
         <option value="9:16">Portrait 9:16 · 720×1280</option>
         <option value="1:1">Square 1:1 · 720×720</option>
       </select>
@@ -143,18 +160,18 @@ gtag('config', 'G-9315EXVFN3');
 
   <div class="studio">
     <div class="toolbar" id="toolbar" role="group" aria-label="Drawing tools">
-      <button data-tool="move" title="Move object / drag rig (V)" type="button">✥</button>
-      <button data-tool="brush" title="Brush (B)" type="button" class="active">🖌</button>
-      <button data-tool="pencil" title="Pencil (P)" type="button">✏️</button>
-      <button data-tool="eraser" title="Eraser (E)" type="button">🧽</button>
+      <button data-tool="move" title="Move object / drag rig (V)" aria-label="Move object or drag rig" type="button">✥</button>
+      <button data-tool="brush" title="Brush (B)" aria-label="Brush" type="button" class="active">🖌</button>
+      <button data-tool="pencil" title="Pencil (P)" aria-label="Pencil" type="button">✏️</button>
+      <button data-tool="eraser" title="Eraser (E)" aria-label="Eraser" type="button">🧽</button>
       <div class="sep"></div>
-      <button data-tool="line" title="Line (L)" type="button">╱</button>
-      <button data-tool="rect" title="Rectangle (R)" type="button">▭</button>
-      <button data-tool="ellipse" title="Ellipse (O)" type="button">⬭</button>
-      <button data-tool="fill" title="Fill bucket (G)" type="button">🪣</button>
-      <button data-tool="eyedropper" title="Eyedropper (I)" type="button">💧</button>
+      <button data-tool="line" title="Line (L)" aria-label="Line" type="button">╱</button>
+      <button data-tool="rect" title="Rectangle (R)" aria-label="Rectangle" type="button">▭</button>
+      <button data-tool="ellipse" title="Ellipse (O)" aria-label="Ellipse" type="button">⬭</button>
+      <button data-tool="fill" title="Fill bucket (G)" aria-label="Fill bucket" type="button">🪣</button>
+      <button data-tool="eyedropper" title="Eyedropper (I)" aria-label="Eyedropper" type="button">💧</button>
       <div class="sep"></div>
-      <button id="btnUndo" title="Undo drawing (Ctrl+Z)" type="button">↩</button>
+      <button id="btnUndo" title="Undo drawing (Ctrl+Z)" aria-label="Undo drawing" type="button">↩</button>
     </div>
 
     <div class="stage-col">
@@ -172,6 +189,7 @@ gtag('config', 'G-9315EXVFN3');
           <button class="btn small" id="zoomOut" type="button">−</button>
           <span id="zoomVal">50%</span>
           <button class="btn small" id="zoomIn" type="button">+</button>
+          <button class="btn small" id="btnFitZoom" type="button" title="Fit the stage to the available width">Fit</button>
         </label>
         <label>Background <input type="color" id="bgColor" value="#ffffff"></label>
         <label><input type="checkbox" id="transparentChk"> Transparent</label>
@@ -202,6 +220,22 @@ gtag('config', 'G-9315EXVFN3');
         <div class="row">
           <button class="btn small" id="btnAddText" type="button">T Text</button>
           <button class="btn small" id="btnAddBubble" type="button">💬 Speech bubble</button>
+          <button class="btn small" id="btnAddImage" type="button">🖼 Image</button>
+          <input type="file" id="imageFile" accept="image/png,image/jpeg,.png,.jpg,.jpeg" style="display:none">
+        </div>
+        <div class="row">
+          <select id="propSel" aria-label="Prop to add">
+            <option value="">Prop…</option>
+            <option value="star">⭐ Star</option>
+            <option value="heart">❤️ Heart</option>
+            <option value="tree">🌳 Tree</option>
+            <option value="house">🏠 House</option>
+            <option value="sun">☀️ Sun</option>
+            <option value="cloud">☁️ Cloud</option>
+            <option value="flower">🌸 Flower</option>
+            <option value="car">🚗 Car</option>
+          </select>
+          <button class="btn small" id="btnAddProp" type="button">Add prop</button>
         </div>
         <div class="row">
           <select id="sceneSel">
@@ -210,6 +244,10 @@ gtag('config', 'G-9315EXVFN3');
             <option value="sunset">Sunset</option>
             <option value="night">Night &amp; stars</option>
             <option value="room">Room</option>
+            <option value="beach">Beach</option>
+            <option value="forest">Forest</option>
+            <option value="city">City street</option>
+            <option value="space">Space</option>
           </select>
           <button class="btn small" id="btnApplyScene" type="button">Apply</button>
           <button class="btn small" id="btnSceneAll" type="button">Apply to all frames</button>
@@ -232,6 +270,45 @@ gtag('config', 'G-9315EXVFN3');
             <label>Scale <input type="range" id="objScale" min="20" max="300" value="100"></label>
             <label>Rotate <input type="range" id="objRot" min="-180" max="180" value="0"></label>
           </div>
+          <div class="row" id="posePresetRow" style="display:none">
+            <span class="small-note">Poses:</span>
+            <button class="btn small" data-pose="wave" type="button">👋 Wave</button>
+            <button class="btn small" data-pose="point" type="button">👉 Point</button>
+            <button class="btn small" data-pose="jump" type="button">🤸 Jump</button>
+            <button class="btn small" data-pose="sit" type="button">🪑 Sit</button>
+            <button class="btn small" data-pose="walk" type="button">🚶 Walk cycle</button>
+          </div>
+          <div class="row" id="rigVariantRow" style="display:none">
+            <label>Proportions
+              <select id="rigVariant">
+                <option value="classic">Classic</option>
+                <option value="chunky">Chunky</option>
+              </select>
+            </label>
+          </div>
+          <div class="row" id="fontRow" style="display:none">
+            <label>Font <select id="objFont"></select></label>
+          </div>
+          <div class="row" id="outlineRow" style="display:none">
+            <label><input type="checkbox" id="objOutline"> Text outline</label>
+            <label>Width <input type="number" id="objOutlineWidth" min="1" max="30" value="6" style="width:56px"></label>
+          </div>
+          <div class="row" id="bubbleStyleRow" style="display:none">
+            <label>Bubble
+              <select id="objBubbleStyle">
+                <option value="rounded">Rounded</option>
+                <option value="cloud">Cloud</option>
+                <option value="thought">Thought</option>
+              </select>
+            </label>
+            <label>Tail
+              <select id="objBubbleTail">
+                <option value="left">Left</option>
+                <option value="right">Right</option>
+                <option value="none">None</option>
+              </select>
+            </label>
+          </div>
           <div id="kfList"></div>
         </div>
         <p class="small-note">Tip: set a keyframe on frame 1 and another on frame 8 — the frames between are generated automatically. Pick an easing on the first keyframe (bounce, back, smooth…).</p>
@@ -241,7 +318,7 @@ gtag('config', 'G-9315EXVFN3');
         <h3>Tween Assist</h3>
         <p class="small-note">On any frame, set where the selected object — or your drawing on the active layer — should end up on a later frame. ToonMint generates the in-betweens, and every generated frame stays a normal editable frame: redraw or re-pose over any of them.</p>
         <div class="row">
-          <label>To frame <input type="number" id="tweenTo" min="2" max="3600" value="5" style="width:64px"></label>
+          <label>To frame <input type="number" id="tweenTo" min="1" max="3600" value="5" style="width:64px"></label>
           <label>Easing
             <select id="tweenEasing">
               <option value="linear">Linear</option>
@@ -269,7 +346,7 @@ gtag('config', 'G-9315EXVFN3');
         <div class="row">
           <button class="btn small" id="btnSplitScene" type="button">✂ Split scene at current frame</button>
         </div>
-        <p class="small-note">Split your cartoon into named scenes, reorder them with ↑ ↓ (every frame is kept), and save a scene to the library to reuse it in other projects — everything stays on this device.</p>
+        <p class="small-note">Split your cartoon into named scenes, reorder them with ↑ ↓ (every frame is kept), and save a scene to the library to reuse it in other projects — everything stays on this device. From the second scene on you can also pick a Fade or Dissolve transition (with a length in frames) into that scene — it renders in the preview and in every export.</p>
         <h3 style="margin-top:10px">Scene library</h3>
         <div id="sceneLibList"></div>
       </div>
@@ -288,6 +365,11 @@ gtag('config', 'G-9315EXVFN3');
         <div class="row">
           <label class="small-note">Or your own MP3/WAV file <input type="file" id="musicFile" accept="audio/mpeg,audio/wav,audio/x-wav,.mp3,.wav"></label>
         </div>
+        <div class="row">
+          <button class="btn small" id="btnRecordVoice" type="button">🎙 Record voiceover</button>
+          <button class="btn small danger" id="btnStopVoice" type="button" style="display:none">■ Stop recording</button>
+        </div>
+        <p class="small-note">Recording uses your microphone, stays on this device, and becomes your project's audio track — it <strong>replaces</strong> the music selection above and is mixed into MP4/WebM exports.</p>
         <p class="small-note" id="musicState">No track selected. Built-in tracks are CC BY 4.0 — credit Kevin MacLeod if you publish.</p>
         <p class="small-note">Your track's waveform appears under the frame strip, preview playback stays in sync with the frames, and the track is mixed into MP4 exports. GIF exports are silent (GIFs carry no audio).</p>
       </div>
@@ -295,6 +377,12 @@ gtag('config', 'G-9315EXVFN3');
       <div class="panel">
         <h3>My Projects</h3>
         <div id="projectList"></div>
+        <div class="row">
+          <button class="btn small" id="btnExportProject" type="button">⬇ Export project file</button>
+          <button class="btn small" id="btnImportProject" type="button">⬆ Import project file</button>
+          <input type="file" id="projectFile" accept=".json,application/json" style="display:none">
+        </div>
+        <p class="small-note">A project file (.toonmint.json) carries the whole cartoon — drawings, objects, scenes and your own audio — so you can back it up or move it to another device and import it back, losslessly.</p>
         <p class="small-note">Your cartoons auto-save here as you work — <strong>saved on this device only</strong>, never uploaded. Resume one to carry on where you left off, or delete it from this device. Clearing this browser's site data removes them, so export anything you want to keep for good.</p>
       </div>
 
@@ -309,6 +397,12 @@ gtag('config', 'G-9315EXVFN3');
         <div class="row">
           <button class="btn small" data-demo="talk" type="button">💬 Talking stickman</button>
         </div>
+        <div class="row">
+          <button class="btn small" data-demo="blankday" type="button">🌤 Blank scene — day (template)</button>
+        </div>
+        <div class="row">
+          <button class="btn small" data-demo="twoscene" type="button">🎬 Two-scene story starter (template)</button>
+        </div>
         <p class="small-note">Demos replace the current project — they show tweening, pose mode and speech bubbles in one click.</p>
       </div>
 
@@ -316,6 +410,7 @@ gtag('config', 'G-9315EXVFN3');
         <h3>Export</h3>
         <div class="row">
           <button class="btn primary" id="btnExportMp4" type="button">Export MP4</button>
+          <button class="btn" id="btnExportWebm" type="button">Export WebM</button>
           <button class="btn" id="btnExportGif" type="button">Export GIF</button>
         </div>
         <div class="row">
@@ -349,6 +444,7 @@ gtag('config', 'G-9315EXVFN3');
   <div class="modal">
     <h2 id="exportTitle">Exporting…</h2>
     <p class="small-note" id="exportStatus">Preparing frames…</p>
+    <p class="small-note">Heads-up: the first export loads a ~32 MB engine, and exports can take a while on slow connections or long animations — the bar above shows real progress.</p>
     <div class="progress"><div id="exportBar"></div></div>
     <div class="row" style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn danger" id="btnExportCancel" type="button">Cancel</button>
@@ -389,5 +485,6 @@ gtag('config', 'G-9315EXVFN3');
 
 <script type="module" src="assets/js/studio.js"></script>
 <script src="/assets/js/ads.js" defer></script>
+<script src="assets/js/motion.js" defer></script>
 </body>
 </html>

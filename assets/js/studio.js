@@ -84,11 +84,45 @@ function ensureKeyframe(obj, frameIdx) {
   obj.keyframes.sort((a, b) => a.frame - b.frame);
   return kf;
 }
+/* Sliders (scale/rotate) create keyframes implicitly — say so, once. */
+let kfToastShown = false;
+function ensureKeyframeAnnounced(obj, frameIdx) {
+  const existed = obj.keyframes.some(k => k.frame === frameIdx);
+  const kf = ensureKeyframe(obj, frameIdx);
+  if (!existed && !kfToastShown) {
+    kfToastShown = true;
+    toast('Keyframe added on frame ' + (frameIdx + 1) + ' — the slider set one here so your change tweens from the neighbouring keyframes');
+  }
+  return kf;
+}
 function remapKeyframes(fn) {
   for (const o of project.objects) {
     o.keyframes = o.keyframes.map(k => ({ ...k, frame: fn(k.frame) })).filter(k => k.frame >= 0);
     o.keyframes.sort((a, b) => a.frame - b.frame);
   }
+}
+
+/* ---------- imported images (U2) ----------
+   An image object stores its picture as a dataURL in props.src (so it
+   autosaves and travels in project files like everything else). The
+   decoded HTMLImageElement is cached per object id; exports wait for
+   every image to decode before rendering, so preview == export. */
+const imageCache = new Map(); // objId -> { img, src }
+function ensureImage(obj) {
+  if (!obj || obj.type !== 'image' || !obj.props.src) return Promise.resolve(null);
+  const hit = imageCache.get(obj.id);
+  if (hit && hit.src === obj.props.src) return hit.ready;
+  const img = new Image();
+  const ready = new Promise(res => {
+    img.onload = () => res(img);
+    img.onerror = () => res(null);
+    img.src = obj.props.src;
+  });
+  imageCache.set(obj.id, { img, src: obj.props.src, ready });
+  return ready;
+}
+async function ensureAllImages() {
+  await Promise.all(project.objects.filter(o => o.type === 'image').map(o => ensureImage(o)));
 }
 
 /* ---------- rendering ---------- */
@@ -99,14 +133,29 @@ function drawObject(ctx, obj, frameIdx) {
   const p = obj.props;
   if (obj.type === 'shape') {
     ctx.translate(st.x, st.y); ctx.rotate(C.deg2rad(st.rotation || 0)); ctx.scale(st.scale, st.scale);
-    ctx.fillStyle = p.fill; ctx.strokeStyle = p.stroke || 'rgba(0,0,0,0)'; ctx.lineWidth = p.strokeWidth || 0;
-    if (p.kind === 'ellipse') { ctx.beginPath(); ctx.ellipse(0, 0, p.w / 2, p.h / 2, 0, 0, Math.PI * 2); }
-    else { ctx.beginPath(); ctx.rect(-p.w / 2, -p.h / 2, p.w, p.h); }
-    ctx.fill(); if (p.strokeWidth) ctx.stroke();
+    if (C.PROP_KINDS.includes(p.kind)) {
+      drawProp(ctx, p.kind, p.w, p.h, p);
+    } else {
+      ctx.fillStyle = p.fill; ctx.strokeStyle = p.stroke || 'rgba(0,0,0,0)'; ctx.lineWidth = p.strokeWidth || 0;
+      if (p.kind === 'ellipse') { ctx.beginPath(); ctx.ellipse(0, 0, p.w / 2, p.h / 2, 0, 0, Math.PI * 2); }
+      else { ctx.beginPath(); ctx.rect(-p.w / 2, -p.h / 2, p.w, p.h); }
+      ctx.fill(); if (p.strokeWidth) ctx.stroke();
+    }
+  } else if (obj.type === 'image') {
+    const hit = imageCache.get(obj.id);
+    if (hit && hit.img.complete && hit.img.naturalWidth) {
+      ctx.translate(st.x, st.y); ctx.rotate(C.deg2rad(st.rotation || 0)); ctx.scale(st.scale, st.scale);
+      ctx.drawImage(hit.img, -p.w / 2, -p.h / 2, p.w, p.h);
+    }
   } else if (obj.type === 'text') {
     ctx.translate(st.x, st.y); ctx.rotate(C.deg2rad(st.rotation || 0)); ctx.scale(st.scale, st.scale);
     ctx.font = `${p.fontStyle || ''} ${p.fontSize}px ${p.font || 'Segoe UI, sans-serif'}`;
     ctx.fillStyle = p.color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    if (p.outline) {
+      ctx.strokeStyle = p.outlineColor || '#ffffff';
+      ctx.lineWidth = p.outlineWidth || 6; ctx.lineJoin = 'round';
+      ctx.strokeText(p.text, 0, 0);
+    }
     ctx.fillText(p.text, 0, 0);
   } else if (obj.type === 'bubble') {
     drawBubble(ctx, st, p);
@@ -114,6 +163,81 @@ function drawObject(ctx, obj, frameIdx) {
     drawRig(ctx, st, p);
   }
   ctx.restore();
+}
+/* Code-drawn props (U5) — original ToonMint vector art in a w×h box
+   centred on the origin. Fill comes from props.fill; details use fixed
+   ToonMint palette colours. */
+function drawProp(ctx, kind, w, h, p) {
+  const fill = p.fill || '#FF3D00';
+  const ink = '#1a1a2e';
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const path = pts => { ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x * w / 2, y * h / 2) : ctx.moveTo(x * w / 2, y * h / 2)); ctx.closePath(); };
+  if (kind === 'star') {
+    const pts = [];
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.45 : 1;
+      pts.push([Math.cos(a) * r, Math.sin(a) * r]);
+    }
+    path(pts); ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 3; ctx.stroke();
+  } else if (kind === 'heart') {
+    ctx.beginPath();
+    ctx.moveTo(0, h * 0.38);
+    ctx.bezierCurveTo(-w * 0.55, -h * 0.05, -w * 0.32, -h * 0.5, 0, -h * 0.22);
+    ctx.bezierCurveTo(w * 0.32, -h * 0.5, w * 0.55, -h * 0.05, 0, h * 0.38);
+    ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 3; ctx.stroke();
+  } else if (kind === 'sun') {
+    ctx.strokeStyle = fill; ctx.lineWidth = Math.max(3, w * 0.06);
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * w * 0.34, Math.sin(a) * h * 0.34);
+      ctx.lineTo(Math.cos(a) * w * 0.48, Math.sin(a) * h * 0.48);
+      ctx.stroke();
+    }
+    ctx.beginPath(); ctx.arc(0, 0, Math.min(w, h) * 0.3, 0, Math.PI * 2);
+    ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 3; ctx.stroke();
+  } else if (kind === 'cloud') {
+    ctx.fillStyle = fill; ctx.strokeStyle = ink; ctx.lineWidth = 3;
+    for (const [cx, cy, r] of [[-0.25, 0.08, 0.26], [0.02, -0.1, 0.34], [0.28, 0.08, 0.24]]) {
+      ctx.beginPath(); ctx.arc(cx * w, cy * h, r * Math.min(w, h), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillRect(-w * 0.26, 0, w * 0.54, h * 0.2);
+    ctx.beginPath(); ctx.moveTo(-w * 0.27, h * 0.2); ctx.lineTo(w * 0.29, h * 0.2); ctx.stroke();
+  } else if (kind === 'tree') {
+    ctx.fillStyle = '#8a5a2b'; ctx.fillRect(-w * 0.06, h * 0.08, w * 0.12, h * 0.4);
+    ctx.fillStyle = fill;
+    for (const [cy, rw] of [[-0.28, 0.3], [-0.05, 0.42], [0.16, 0.5]]) {
+      ctx.beginPath(); ctx.arc(0, cy * h, rw * Math.min(w, h), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.strokeStyle = ink; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, -0.05 * h, 0.42 * Math.min(w, h), 0, Math.PI * 2); ctx.stroke();
+  } else if (kind === 'house') {
+    ctx.fillStyle = fill; ctx.strokeStyle = ink; ctx.lineWidth = 3;
+    ctx.fillRect(-w * 0.36, -h * 0.02, w * 0.72, h * 0.5); ctx.strokeRect(-w * 0.36, -h * 0.02, w * 0.72, h * 0.5);
+    path([[-0.46, -0.02], [0, -0.48], [0.46, -0.02]]); ctx.fillStyle = '#c94f2c'; ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#7a4a21'; ctx.fillRect(-w * 0.09, h * 0.14, w * 0.18, h * 0.34);
+    ctx.fillStyle = '#b8d8ea'; ctx.fillRect(w * 0.16, h * 0.08, w * 0.13, h * 0.16); ctx.strokeRect(w * 0.16, h * 0.08, w * 0.13, h * 0.16);
+  } else if (kind === 'flower') {
+    ctx.strokeStyle = '#3e8e41'; ctx.lineWidth = Math.max(3, w * 0.05);
+    ctx.beginPath(); ctx.moveTo(0, h * 0.48); ctx.quadraticCurveTo(w * 0.06, h * 0.1, 0, -h * 0.12); ctx.stroke();
+    ctx.fillStyle = '#3e8e41';
+    ctx.beginPath(); ctx.ellipse(-w * 0.14, h * 0.22, w * 0.13, h * 0.06, -0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = fill;
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3;
+      ctx.beginPath(); ctx.ellipse(Math.cos(a) * w * 0.15, -h * 0.26 + Math.sin(a) * h * 0.15, w * 0.11, h * 0.11, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.beginPath(); ctx.arc(0, -h * 0.26, Math.min(w, h) * 0.1, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffd54f'; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 2.5; ctx.stroke();
+  } else if (kind === 'car') {
+    ctx.fillStyle = fill; ctx.strokeStyle = ink; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.roundRect(-w * 0.48, -h * 0.02, w * 0.96, h * 0.26, h * 0.08); ctx.fill(); ctx.stroke();
+    path([[-0.26, -0.02], [-0.14, -0.3], [0.2, -0.3], [0.32, -0.02]]); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#b8d8ea'; ctx.fillRect(-w * 0.11, -h * 0.27, w * 0.26, h * 0.2);
+    ctx.fillStyle = ink;
+    for (const wx of [-0.28, 0.28]) { ctx.beginPath(); ctx.arc(wx * w, h * 0.24, Math.min(w, h) * 0.11, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = '#ffd54f'; ctx.beginPath(); ctx.arc(w * 0.44, h * 0.08, Math.min(w, h) * 0.05, 0, Math.PI * 2); ctx.fill();
+  }
 }
 function wrapText(ctx, text, maxW) {
   const lines = [];
@@ -134,27 +258,54 @@ function drawBubble(ctx, st, p) {
   const fs = p.fontSize || 40;
   ctx.save();
   ctx.translate(st.x, st.y); ctx.rotate(C.deg2rad(st.rotation || 0)); ctx.scale(st.scale, st.scale);
-  ctx.font = `${fs}px Segoe UI, sans-serif`;
+  ctx.font = `${fs}px ${p.font || 'Segoe UI, sans-serif'}`;
   const maxW = Math.min(560, project.w * 0.62);
   const lines = wrapText(ctx, p.text || '', maxW);
   const tw = Math.max(...lines.map(l => ctx.measureText(l).width), 10);
   const pad = fs * 0.55, lh = fs * 1.25;
   const w = tw + pad * 2, h = lines.length * lh + pad * 1.4;
-  ctx.fillStyle = p.fill || '#ffffff'; ctx.strokeStyle = p.stroke || '#1a1a2e'; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.roundRect(-w / 2, -h / 2, w, h, fs * 0.5); ctx.fill(); ctx.stroke();
-  // tail pointing down-left
-  ctx.beginPath();
-  ctx.moveTo(-w * 0.18, h / 2 - 2); ctx.lineTo(-w * 0.30, h / 2 + fs * 0.9); ctx.lineTo(-w * 0.02, h / 2 - 2);
-  ctx.closePath(); ctx.fillStyle = p.fill || '#ffffff'; ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(-w * 0.17, h / 2 - 4); ctx.lineTo(-w * 0.03, h / 2 - 4);
-  ctx.strokeStyle = p.fill || '#ffffff'; ctx.lineWidth = 5; ctx.stroke();
+  const fill = p.fill || '#ffffff', stroke = p.stroke || '#1a1a2e';
+  const style = C.BUBBLE_STYLES.includes(p.style) ? p.style : 'rounded';
+  const tail = C.BUBBLE_TAILS.includes(p.tail) ? p.tail : 'left';
+  const side = tail === 'right' ? 1 : -1;
+  ctx.fillStyle = fill; ctx.strokeStyle = stroke; ctx.lineWidth = 3;
+  if (style === 'cloud') {
+    /* Scalloped cloud: overlapping circles around an ellipse, filled as
+       one silhouette, then the rim arcs stroked. */
+    const bumps = 9, rx = w / 2, ry = h / 2;
+    const centres = [];
+    for (let i = 0; i < bumps; i++) {
+      const a = (i / bumps) * Math.PI * 2;
+      centres.push([Math.cos(a) * rx * 0.82, Math.sin(a) * ry * 0.78, fs * (0.42 + 0.14 * ((i * 7) % 3) / 2)]);
+    }
+    ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+    for (const [cx, cy, r] of centres) { ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); }
+    for (const [cx, cy, r] of centres) { ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke(); }
+    ctx.beginPath(); ctx.ellipse(0, 0, rx * 0.9, ry * 0.88, 0, 0, Math.PI * 2);
+    ctx.fillStyle = fill; ctx.fill();
+  } else if (style === 'thought') {
+    ctx.beginPath(); ctx.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if (tail !== 'none') {
+      ctx.beginPath(); ctx.arc(side * w * 0.22, h / 2 + fs * 0.32, fs * 0.16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(side * w * 0.30, h / 2 + fs * 0.62, fs * 0.10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+  } else {
+    ctx.beginPath(); ctx.roundRect(-w / 2, -h / 2, w, h, fs * 0.5); ctx.fill(); ctx.stroke();
+    if (tail !== 'none') {
+      ctx.beginPath();
+      ctx.moveTo(side * w * 0.18, h / 2 - 2); ctx.lineTo(side * w * 0.30, h / 2 + fs * 0.9); ctx.lineTo(side * w * 0.02, h / 2 - 2);
+      ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(side * w * 0.17, h / 2 - 4); ctx.lineTo(side * w * 0.03, h / 2 - 4);
+      ctx.strokeStyle = fill; ctx.lineWidth = 5; ctx.stroke();
+    }
+  }
   ctx.fillStyle = p.color || '#1a1a2e'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   lines.forEach((l, i) => ctx.fillText(l, 0, -h / 2 + pad * 0.7 + lh * (i + 0.5)));
   ctx.restore();
 }
 function drawRig(ctx, st, p) {
   const pose = st.pose || C.defaultPose();
-  const sk = C.computeSkeleton(pose);
+  const sk = C.computeSkeleton(pose, C.rigLengths(p.variant));
   const s = st.scale || 1;
   const X = pt => ({ x: st.x + pt.x * s, y: st.y + pt.y * s });
   const hip = X(sk.hip), chest = X(sk.chest), head = X(sk.head);
@@ -167,13 +318,23 @@ function drawRig(ctx, st, p) {
   seg(chest, X(sk.elbowR)); seg(X(sk.elbowR), X(sk.handR));
   seg(hip, X(sk.kneeL)); seg(X(sk.kneeL), X(sk.footL));
   seg(hip, X(sk.kneeR)); seg(X(sk.kneeR), X(sk.footR));
-  ctx.beginPath(); ctx.arc(head.x, head.y, C.RIG.headR * s, 0, Math.PI * 2);
+  ctx.beginPath(); ctx.arc(head.x, head.y, C.rigLengths(p.variant).headR * s, 0, Math.PI * 2);
   ctx.fillStyle = p.fill || '#ffffff'; ctx.fill(); ctx.stroke();
   ctx.restore();
   return { sk, X };
 }
-/* Composite one frame onto ctx (project resolution). */
+/* Composite one frame onto ctx (project resolution), including any
+   scene-transition crossfade at a scene boundary (U3) — so preview,
+   thumbnails and every export show the same blended frame. */
 function renderFrame(idx, ctx, opts = {}) {
+  renderFrameBase(idx, ctx, opts);
+  const blend = C.transitionBlend(project.scenes, idx);
+  if (!blend) return;
+  const tmp = document.createElement('canvas'); tmp.width = project.w; tmp.height = project.h;
+  renderFrameBase(blend.prevFrame, tmp.getContext('2d'), { forExport: opts.forExport });
+  ctx.save(); ctx.globalAlpha = blend.prevAlpha; ctx.drawImage(tmp, 0, 0); ctx.restore();
+}
+function renderFrameBase(idx, ctx, opts = {}) {
   const W = project.w, H = project.h;
   ctx.save();
   ctx.clearRect(0, 0, W, H);
@@ -206,8 +367,11 @@ function refreshStage() {
   updatePos();
 }
 function updatePos() {
+  let ticksBefore = 0;
+  for (let i = 0; i < cur && i < project.frames.length; i++) ticksBefore += C.frameTicks(project.frames[i]);
+  const elapsed = C.audioTimeAtTick(playing ? Math.max(playTick, ticksBefore) : ticksBefore, project.fps);
   $('posReadout').textContent =
-    `Frame ${cur + 1} / ${project.frames.length} · ${C.totalSeconds(project.frames, project.fps).toFixed(2)} s total`;
+    `Frame ${cur + 1} / ${project.frames.length} · ${elapsed.toFixed(2)} s / ${C.totalSeconds(project.frames, project.fps).toFixed(2)} s`;
   $('holdInput').value = project.frames[cur] ? project.frames[cur].hold : 1;
   document.querySelectorAll('.frame-thumb').forEach((el, i) => el.classList.toggle('active', i === cur));
   drawWaveform();
@@ -254,7 +418,15 @@ let drag = null;
 stage.addEventListener('pointerdown', e => {
   stage.setPointerCapture(e.pointerId);
   const p = stagePos(e);
-  if (poseModeOn() && selObj() && selObj().type === 'rig') { startPoseDrag(p); return; }
+  /* D2: Pose mode must not hijack the drawing tools. A pose drag starts
+     only with the Move tool, or when the pointer lands on/near a rig
+     handle or the rig itself; anywhere else the active tool draws. */
+  if (poseModeOn() && selObj() && selObj().type === 'rig') {
+    const H = rigHandles(selObj());
+    const nearHandle = H && Object.values(H.pts).some(pt => Math.hypot(p.x - pt.x, p.y - pt.y) < 30);
+    const nearRig = hitObject(p) === selObj();
+    if (tool === 'move' || nearHandle || nearRig) { startPoseDrag(p); return; }
+  }
   const layer = project.layers.find(l => l.id === activeLayerId);
   if (tool === 'move') { startMoveDrag(p); return; }
   if (!layer || layer.locked) { toast('That layer is locked'); return; }
@@ -369,7 +541,7 @@ function hitObject(p) {
       const st = stateOf(o, cur); if (!st) continue;
       if (o.type === 'rig') {
         if (Math.hypot(p.x - st.x, p.y - st.y) < 90 * st.scale + 30) return o;
-      } else if (o.type === 'shape') {
+      } else if (o.type === 'shape' || o.type === 'image') {
         if (Math.abs(p.x - st.x) <= o.props.w / 2 * st.scale + 6 && Math.abs(p.y - st.y) <= o.props.h / 2 * st.scale + 6) return o;
       } else {
         if (Math.hypot(p.x - st.x, p.y - st.y) < 90) return o;
@@ -400,7 +572,7 @@ function startMoveDrag(p) {
 function poseModeOn() { return $('poseModeChk').checked; }
 function rigHandles(obj) {
   const st = stateOf(obj, cur); if (!st || !st.pose) return null;
-  const sk = C.computeSkeleton(st.pose);
+  const sk = C.computeSkeleton(st.pose, C.rigLengths(obj.props.variant));
   const s = st.scale || 1;
   const pts = {};
   for (const k of Object.keys(sk)) pts[k] = { x: st.x + sk[k].x * s, y: st.y + sk[k].y * s };
@@ -438,7 +610,8 @@ function movePoseDrag(p) {
   const { joint, kf } = poseDrag;
   const st = kf.state, pose = st.pose, s = st.scale || 1;
   const local = { x: (p.x - st.x) / s, y: (p.y - st.y) / s };
-  const sk = C.computeSkeleton(pose);
+  const rig = C.rigLengths(poseDrag.obj.props.variant);
+  const sk = C.computeSkeleton(pose, rig);
   const ang = (from, to) => C.rad2deg(Math.atan2(to.y - from.y, to.x - from.x));
   if (joint === 'hip') { pose.x += (p.x - (st.x + sk.hip.x * s)) / s; pose.y += (p.y - (st.y + sk.hip.y * s)) / s; }
   else if (joint === 'head') pose.torso = ang(sk.hip, local);
@@ -446,10 +619,10 @@ function movePoseDrag(p) {
   else if (joint === 'elbowR') pose.upperArmR = ang(sk.chest, local);
   else if (joint === 'kneeL') pose.thighL = ang(sk.hip, local);
   else if (joint === 'kneeR') pose.thighR = ang(sk.hip, local);
-  else if (joint === 'handL') { const r = C.solveTwoBoneIK(sk.chest, local, C.RIG.upperArm, C.RIG.foreArm, -1); pose.upperArmL = r.a1; pose.foreArmL = r.a2; }
-  else if (joint === 'handR') { const r = C.solveTwoBoneIK(sk.chest, local, C.RIG.upperArm, C.RIG.foreArm, -1); pose.upperArmR = r.a1; pose.foreArmR = r.a2; }
-  else if (joint === 'footL') { const r = C.solveTwoBoneIK(sk.hip, local, C.RIG.thigh, C.RIG.shin, 1); pose.thighL = r.a1; pose.shinL = r.a2; }
-  else if (joint === 'footR') { const r = C.solveTwoBoneIK(sk.hip, local, C.RIG.thigh, C.RIG.shin, 1); pose.thighR = r.a1; pose.shinR = r.a2; }
+  else if (joint === 'handL') { const r = C.solveTwoBoneIK(sk.chest, local, rig.upperArm, rig.foreArm, -1); pose.upperArmL = r.a1; pose.foreArmL = r.a2; }
+  else if (joint === 'handR') { const r = C.solveTwoBoneIK(sk.chest, local, rig.upperArm, rig.foreArm, -1); pose.upperArmR = r.a1; pose.foreArmR = r.a2; }
+  else if (joint === 'footL') { const r = C.solveTwoBoneIK(sk.hip, local, rig.thigh, rig.shin, 1); pose.thighL = r.a1; pose.shinL = r.a2; }
+  else if (joint === 'footR') { const r = C.solveTwoBoneIK(sk.hip, local, rig.thigh, rig.shin, 1); pose.thighR = r.a1; pose.shinR = r.a2; }
   refreshStage();
 }
 
@@ -460,10 +633,10 @@ function refreshLayers() {
     const d = document.createElement('div');
     d.className = 'layer-item' + (layer.id === activeLayerId ? ' active' : '');
     d.innerHTML = `<span class="nm">${escapeHtml(layer.name)}</span>
-      <button class="icon-btn ${layer.visible ? '' : 'off'}" data-act="vis" title="Show/hide">${layer.visible ? '👁' : '🚫'}</button>
-      <button class="icon-btn ${layer.locked ? '' : 'off'}" data-act="lock" title="Lock">${layer.locked ? '🔒' : '🔓'}</button>
-      <button class="icon-btn" data-act="up" title="Move up">▲</button>
-      <button class="icon-btn" data-act="down" title="Move down">▼</button>`;
+      <button class="icon-btn ${layer.visible ? '' : 'off'}" data-act="vis" title="Show/hide" aria-label="Show or hide layer ${escapeHtml(layer.name)}">${layer.visible ? '👁' : '🚫'}</button>
+      <button class="icon-btn ${layer.locked ? '' : 'off'}" data-act="lock" title="Lock" aria-label="Lock or unlock layer ${escapeHtml(layer.name)}">${layer.locked ? '🔒' : '🔓'}</button>
+      <button class="icon-btn" data-act="up" title="Move up" aria-label="Move layer up">▲</button>
+      <button class="icon-btn" data-act="down" title="Move down" aria-label="Move layer down">▼</button>`;
     d.querySelector('.nm').addEventListener('click', () => { activeLayerId = layer.id; refreshLayers(); refreshStage(); });
     d.addEventListener('click', e => {
       const act = e.target.dataset && e.target.dataset.act; if (!act) return;
@@ -482,7 +655,7 @@ function refreshLayers() {
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
 /* ---------- objects panel ---------- */
-const OBJ_LABEL = { rig: '🧍 Stickman', shape: '▭ Shape', text: 'T Text', bubble: '💬 Bubble' };
+const OBJ_LABEL = { rig: '🧍 Stickman', shape: '▭ Shape', text: 'T Text', bubble: '💬 Bubble', image: '🖼 Image' };
 function refreshObjPanel() {
   const list = $('objList'); list.innerHTML = '';
   for (const o of project.objects) {
@@ -498,7 +671,27 @@ function refreshObjPanel() {
   const st = stateOf(o, cur);
   $('objTextRow').style.display = (o.type === 'text' || o.type === 'bubble') ? '' : 'none';
   if (o.type === 'text' || o.type === 'bubble') { $('objText').value = o.props.text || ''; $('objFontSize').value = o.props.fontSize || 44; }
+  /* D1: the Fill picker reflects (and edits) every object type's colour:
+     shape/bubble fill, the rig's colour incl. its head, and text colour. */
   if (o.type === 'shape' || o.type === 'bubble') $('objFill').value = o.props.fill || '#FF3D00';
+  if (o.type === 'rig') $('objFill').value = o.props.color || '#1a1a2e';
+  if (o.type === 'text') $('objFill').value = o.props.color || '#1a1a2e';
+  /* U6/U7/U9 rows */
+  $('posePresetRow').style.display = o.type === 'rig' ? '' : 'none';
+  $('rigVariantRow').style.display = o.type === 'rig' ? '' : 'none';
+  if (o.type === 'rig') $('rigVariant').value = o.props.variant || 'classic';
+  $('fontRow').style.display = (o.type === 'text' || o.type === 'bubble') ? '' : 'none';
+  if (o.type === 'text' || o.type === 'bubble') $('objFont').value = o.props.font || C.TEXT_FONTS[0].stack;
+  $('outlineRow').style.display = o.type === 'text' ? '' : 'none';
+  if (o.type === 'text') {
+    $('objOutline').checked = !!o.props.outline;
+    $('objOutlineWidth').value = o.props.outlineWidth || 6;
+  }
+  $('bubbleStyleRow').style.display = o.type === 'bubble' ? '' : 'none';
+  if (o.type === 'bubble') {
+    $('objBubbleStyle').value = o.props.style || 'rounded';
+    $('objBubbleTail').value = o.props.tail || 'left';
+  }
   if (st) { $('objScale').value = Math.round((st.scale || 1) * 100); $('objRot').value = Math.round(st.rotation || 0); }
   const kl = $('kfList'); kl.innerHTML = o.keyframes.length ? '<p class="small-note" style="margin:6px 0 2px">Keyframes:</p>' : '';
   for (const kf of o.keyframes) {
@@ -565,10 +758,84 @@ function paintScene(x, kind) {
     x.strokeStyle = '#7a5a34'; x.lineWidth = 6; x.strokeRect(W * 0.62, H * 0.14, W * 0.24, H * 0.34);
     x.beginPath(); x.moveTo(W * 0.74, H * 0.14); x.lineTo(W * 0.74, H * 0.48); x.stroke();
   }
+  if (kind === 'beach') {
+    grad.addColorStop(0, '#7ec8f7'); grad.addColorStop(0.55, '#cdeffd'); grad.addColorStop(0.56, '#2e9bc6'); grad.addColorStop(0.78, '#57c1de'); grad.addColorStop(0.79, '#f7e3ac'); grad.addColorStop(1, '#eed391');
+    x.fillStyle = grad; x.fillRect(0, 0, W, H);
+    x.fillStyle = '#fff8b0'; x.beginPath(); x.arc(W * 0.14, H * 0.14, H * 0.06, 0, Math.PI * 2); x.fill();
+    x.strokeStyle = 'rgba(255,255,255,0.85)'; x.lineWidth = 3;
+    for (const fy of [0.60, 0.68, 0.76]) {
+      x.beginPath();
+      for (let i = 0; i <= 24; i++) { const px = (i / 24) * W, py = H * fy + Math.sin(i * 1.7 + fy * 20) * H * 0.008; i ? x.lineTo(px, py) : x.moveTo(px, py); }
+      x.stroke();
+    }
+    x.fillStyle = '#c94f2c';
+    x.beginPath(); x.moveTo(W * 0.8, H * 0.8); x.lineTo(W * 0.9, H * 0.8); x.lineTo(W * 0.85, H * 0.68); x.closePath(); x.fill();
+    x.strokeStyle = '#8a5a2b'; x.lineWidth = 5;
+    x.beginPath(); x.moveTo(W * 0.85, H * 0.8); x.lineTo(W * 0.85, H * 0.94); x.stroke();
+  }
+  if (kind === 'forest') {
+    grad.addColorStop(0, '#bfe8c9'); grad.addColorStop(0.7, '#e6f7df'); grad.addColorStop(1, '#cdeebd');
+    x.fillStyle = grad; x.fillRect(0, 0, W, H);
+    x.fillStyle = '#69a84f'; x.fillRect(0, H * 0.8, W, H * 0.2);
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 9; i++) {
+      const tx = W * (0.05 + i * 0.11) + rnd() * W * 0.03, th = H * (0.34 + rnd() * 0.16);
+      x.fillStyle = '#8a5a2b'; x.fillRect(tx - 4, H * 0.82 - th * 0.3, 8, th * 0.3);
+      x.fillStyle = i % 2 ? '#3e8e41' : '#57a047';
+      x.beginPath(); x.arc(tx, H * 0.82 - th * 0.55, th * 0.30, 0, Math.PI * 2); x.fill();
+      x.beginPath(); x.arc(tx - th * 0.2, H * 0.82 - th * 0.38, th * 0.2, 0, Math.PI * 2); x.fill();
+      x.beginPath(); x.arc(tx + th * 0.2, H * 0.82 - th * 0.38, th * 0.2, 0, Math.PI * 2); x.fill();
+    }
+    x.fillStyle = '#fff8b0'; x.beginPath(); x.arc(W * 0.88, H * 0.12, H * 0.05, 0, Math.PI * 2); x.fill();
+  }
+  if (kind === 'city') {
+    grad.addColorStop(0, '#a8c6e8'); grad.addColorStop(0.75, '#dfeaf7'); grad.addColorStop(1, '#eef3f9');
+    x.fillStyle = grad; x.fillRect(0, 0, W, H);
+    let seed = 13; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const blocks = [[0.02, 0.30, 0.13], [0.16, 0.42, 0.11], [0.28, 0.24, 0.14], [0.43, 0.48, 0.12], [0.56, 0.33, 0.13], [0.70, 0.44, 0.11], [0.82, 0.27, 0.15]];
+    for (const [bx, bh, bw] of blocks) {
+      x.fillStyle = '#5b6b84'; x.fillRect(W * bx, H * (0.8 - bh), W * bw, H * bh);
+      x.fillStyle = '#ffe9a3';
+      for (let r = 0; r < Math.floor(bh * 9); r++) for (let cix = 0; cix < Math.floor(bw * 22); cix++) {
+        if (rnd() > 0.45) x.fillRect(W * bx + 8 + cix * W * 0.042, H * (0.8 - bh) + 10 + r * H * 0.048, W * 0.02, H * 0.026);
+      }
+    }
+    x.fillStyle = '#8d99ae'; x.fillRect(0, H * 0.8, W, H * 0.2);
+    x.strokeStyle = '#f7f7fb'; x.lineWidth = 4; x.setLineDash([W * 0.05, W * 0.04]);
+    x.beginPath(); x.moveTo(0, H * 0.9); x.lineTo(W, H * 0.9); x.stroke(); x.setLineDash([]);
+  }
+  if (kind === 'space') {
+    grad.addColorStop(0, '#0b1035'); grad.addColorStop(1, '#2a1a4a');
+    x.fillStyle = grad; x.fillRect(0, 0, W, H);
+    let seed = 99; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    x.fillStyle = '#fff';
+    for (let i = 0; i < 160; i++) { x.globalAlpha = 0.35 + rnd() * 0.65; const r = rnd() * 2 + 0.6; x.beginPath(); x.arc(rnd() * W, rnd() * H * 0.85, r, 0, Math.PI * 2); x.fill(); }
+    x.globalAlpha = 1;
+    x.fillStyle = '#c94f2c'; x.beginPath(); x.arc(W * 0.78, H * 0.62, H * 0.16, 0, Math.PI * 2); x.fill();
+    x.fillStyle = '#e07a4a'; x.beginPath(); x.arc(W * 0.74, H * 0.57, H * 0.05, 0, Math.PI * 2); x.fill();
+    x.beginPath(); x.arc(W * 0.82, H * 0.68, H * 0.035, 0, Math.PI * 2); x.fill();
+    x.fillStyle = '#8ec9ee'; x.beginPath(); x.arc(W * 0.16, H * 0.2, H * 0.07, 0, Math.PI * 2); x.fill();
+    x.fillStyle = '#69a84f'; x.beginPath(); x.arc(W * 0.14, H * 0.18, H * 0.03, 0, Math.PI * 2); x.fill();
+    x.fillStyle = '#3b2d5c'; x.beginPath(); x.moveTo(0, H); x.quadraticCurveTo(W * 0.3, H * 0.84, W * 0.55, H * 0.94); x.quadraticCurveTo(W * 0.8, H * 1.0, W, H * 0.9); x.lineTo(W, H); x.closePath(); x.fill();
+  }
+}
+function paintSceneRange(kind, from, to) {
+  const bgLayer = project.layers[0];
+  for (let i = from; i <= to && i < project.frames.length; i++) {
+    const cell = getCell(i, bgLayer.id, true);
+    paintScene(cell.getContext('2d'), kind);
+  }
 }
 function applyScene(kind, allFrames) {
   const bgLayer = project.layers[0];
   const targets = allFrames ? project.frames.map((_, i) => i) : [cur];
+  /* Painting a scene replaces the Background layer's drawing — warn
+     before destroying hand-drawn backgrounds (one confirm per apply). */
+  const hasArt = targets.some(i => { const c = getCell(i, bgLayer.id); return c && !cellIsEmpty(c); });
+  if (hasArt && !confirm(
+    (allFrames ? 'Apply this scene to ALL frames?' : 'Apply this scene to this frame?') +
+    ' The Background layer already has drawing on ' + (allFrames ? 'some frames' : 'this frame') +
+    ' and the scene will paint over it. (Ctrl+Z can undo one frame at a time.)')) return;
   for (const i of targets) {
     pushUndo(i, bgLayer.id);
     const cell = getCell(i, bgLayer.id, true);
@@ -630,9 +897,63 @@ function loadDemo(name) {
       { frame: 9, state: { x: 800, y: 200, rotation: 0, scale: 1, opacity: 1 }, easing: 'linear' },
     ];
     selectedObjId = bub.id;
+  } else if (name === 'blankday') {
+    /* U5 starter template: an empty sunny stage, ready to draw on. */
+    freshProject('16:9', 8);
+    project.name = 'Blank scene — day';
+    applySceneSilent('sky');
+  } else if (name === 'twoscene') {
+    /* U5 starter template: two scenes with a fade between them. */
+    freshProject('16:9', 16);
+    project.name = 'Two-scene story starter';
+    paintSceneRange('sky', 0, 7);
+    paintSceneRange('sunset', 8, 15);
+    const s1 = C.makeScene('Opening — day', 8);
+    const s2 = C.makeScene('Ending — sunset', 8);
+    s2.transition = { type: 'fade', duration: 4 };
+    project.scenes = [s1, s2];
+    const base = C.defaultPose();
+    const rig = addObject('rig', { color: '#1a1a2e', fill: '#ffffff' },
+      { x: 640, y: 470, rotation: 0, scale: 2.1, opacity: 1, pose: { ...base } });
+    selectedObjId = rig.id;
   }
   selectFrame(0); refreshLayers(); refreshObjPanel(); rebuildStrip(); refreshScenesPanel(); scheduleSave();
-  toast('Demo loaded — press Play');
+  toast(name === 'blankday' || name === 'twoscene' ? 'Template loaded — make it yours' : 'Demo loaded — press Play');
+}
+
+/* ---------- preset pose library (U6) ---------- */
+function growTimelineTo(frameIdx) {
+  let grew = 0;
+  while (project.frames.length <= frameIdx) { project.frames.push(C.makeFrame(1)); grew++; }
+  if (grew) {
+    const scenes = project.scenes.map(s => ({ ...s }));
+    scenes[scenes.length - 1].length += grew;
+    project.scenes = scenes;
+  }
+  return grew;
+}
+function applyPosePreset(name) {
+  const o = selObj();
+  if (!o || o.type !== 'rig') { toast('Select the stickman first, then pick a pose'); return; }
+  const setPoseAt = (frameIdx, preset) => {
+    const kf = ensureKeyframe(o, frameIdx);
+    if (!kf.state.pose) kf.state.pose = C.defaultPose();
+    kf.state.pose = { ...JSON.parse(JSON.stringify(preset)), x: kf.state.pose.x, y: kf.state.pose.y };
+  };
+  if (name === 'walk') {
+    const step = 2;
+    C.WALK_CYCLE.forEach((pose, i) => setPoseAt(cur + i * step, pose));
+    growTimelineTo(cur + (C.WALK_CYCLE.length - 1) * step);
+    /* keyframes were written before growing; frames now exist for all */
+    rebuildStrip(); refreshObjPanel(); refreshStage(); refreshScenesPanel(); scheduleSave();
+    toast(`Walk cycle set: 4 pose keyframes on frames ${cur + 1}, ${cur + 3}, ${cur + 5}, ${cur + 7} — press Play, and edit any pose like a normal keyframe`);
+    return;
+  }
+  const preset = C.POSE_PRESETS[name];
+  if (!preset) return;
+  setPoseAt(cur, preset);
+  refreshObjPanel(); refreshStage(); rebuildStrip(); scheduleSave();
+  toast(`Pose "${name}" set on frame ${cur + 1} — it is an ordinary keyframe: drag joints or delete it any time`);
 }
 function applySceneSilent(kind) {
   const bgLayer = project.layers[0];
@@ -739,7 +1060,9 @@ function syncAudioToPreview() {
    the active layer — either way you can redraw / re-pose over them. */
 function applyTween() {
   const A = cur;
-  const B = C.clamp(parseInt($('tweenTo').value, 10) || 0, 0, 3600);
+  /* The "To frame" field is 1-based, like every other frame number in
+     the UI; B below is the internal 0-based index. */
+  const B = C.clamp((parseInt($('tweenTo').value, 10) || 0) - 1, 0, 3600);
   if (B <= A) { toast('Pick a target frame later than frame ' + (A + 1)); return; }
   const dx = parseFloat($('tweenDx').value) || 0;
   const dy = parseFloat($('tweenDy').value) || 0;
@@ -823,6 +1146,28 @@ function refreshScenesPanel() {
       refreshScenesPanel(); scheduleSave();
     });
     mk('Save', 'Save this scene to the library to reuse in other projects', () => saveSceneToLibrary(i));
+    if (i > 0) {
+      /* U3: transition INTO this scene from the previous one. */
+      const tr = r.id && project.scenes[i].transition ? project.scenes[i].transition : { type: 'none', duration: 6 };
+      const sel = document.createElement('select');
+      sel.className = 'scene-transition-sel';
+      sel.title = 'Transition into this scene (rendered in preview and exports)';
+      for (const [v, label] of [['none', 'Cut'], ['fade', 'Fade in'], ['dissolve', 'Dissolve in']]) {
+        const op = document.createElement('option'); op.value = v; op.textContent = label;
+        if (tr.type === v) op.selected = true; sel.appendChild(op);
+      }
+      const dur = document.createElement('input');
+      dur.type = 'number'; dur.min = '1'; dur.max = '24'; dur.value = tr.duration || 6;
+      dur.style.width = '52px'; dur.title = 'Transition length (frames)';
+      dur.className = 'scene-transition-dur';
+      const apply = () => {
+        project.scenes[i].transition = { type: sel.value, duration: C.clamp(parseInt(dur.value, 10) || 6, 1, 24) };
+        refreshStage(); rebuildStrip(); scheduleSave();
+      };
+      sel.addEventListener('change', apply);
+      dur.addEventListener('change', apply);
+      d.appendChild(sel); d.appendChild(dur);
+    }
     list.appendChild(d);
   });
   const lib = $('sceneLibList'); if (!lib) return;
@@ -942,6 +1287,7 @@ async function applyPayload(data) {
     audioEl.src = project.audio.src; $('musicSel').value = project.audio.src;
   }
   if (project.audio) $('musicState').textContent = 'Track: ' + project.audio.name;
+  await ensureAllImages(); // imported pictures decode before first render
   activeLayerId = (project.layers[1] || project.layers[0]).id;
   syncHeader(); refreshLayers(); refreshObjPanel(); rebuildStrip(); selectFrame(0);
   refreshScenesPanel(); refreshWaveform();
@@ -1027,9 +1373,59 @@ async function restore() {
   } catch (e) { return false; }
 }
 
+/* ---------- project file export / import (U1) ---------- */
+function collectCellData() {
+  const cellData = {};
+  for (const [k, cv] of cells) if (!cellIsEmpty(cv)) cellData[k] = cv.toDataURL('image/png');
+  return cellData;
+}
+function blobToBase64(blob) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result).split(',')[1] || '');
+    r.onerror = () => rej(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+async function exportProjectFile() {
+  try {
+    let audio = null;
+    if (project.audio && project.audio.kind === 'file' && audioFileBlob) {
+      audio = { name: project.audio.name || 'audio', type: audioFileBlob.type || '', base64: await blobToBase64(audioFileBlob) };
+    }
+    const file = P.buildProjectFile(project, collectCellData(), audio);
+    const blob = new Blob([JSON.stringify(file)], { type: 'application/json' });
+    const name = (project.name || 'toonmint').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'toonmint';
+    downloadBlob(blob, name + '.toonmint.json');
+    toast('Project file downloaded — import it any time from My Projects' +
+      (project.audio && project.audio.kind === 'builtin' ? ' (the built-in music choice is saved by name; your own audio file travels inside the file)' : ''));
+  } catch (e) { toast('Project file export failed: ' + e.message); }
+}
+async function importProjectFileData(text) {
+  const parsed = P.parseProjectFile(text);
+  if (!parsed) { toast('That is not a ToonMint project file (or it is damaged)'); return false; }
+  await saveNow(); // keep the open project safe in the library first
+  let blob = null;
+  if (parsed.audio && parsed.audio.base64) {
+    try {
+      const bin = atob(parsed.audio.base64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      blob = new Blob([bytes], { type: parsed.audio.type || 'audio/*' });
+    } catch (e) { blob = null; }
+  }
+  currentProjectId = C.uid('proj');
+  const ok = await applyPayload({ project: parsed.project, cellData: parsed.cellData, audioFileBlob: blob });
+  if (!ok) { toast('That project file could not be opened'); return false; }
+  refreshProjectsPanel(); scheduleSave();
+  toast('Project imported — "' + project.name + '" is now open and autosaves on this device');
+  return true;
+}
+
 /* ---------- export ---------- */
 const MAX_EXPORT_TICKS = 3600;
-function renderFrameBlob(idx) {
+async function renderFrameBlob(idx) {
+  await ensureAllImages();
   return new Promise(res => {
     const cv = document.createElement('canvas'); cv.width = project.w; cv.height = project.h;
     renderFrame(idx, cv.getContext('2d'), { forExport: true });
@@ -1049,7 +1445,7 @@ async function exportVideo(kind, opts = {}) {
   if (ticks.length > MAX_EXPORT_TICKS) { toast(`Too long: ${ticks.length} frames > ${MAX_EXPORT_TICKS} cap`, 4200); throw new Error('too-long'); }
   exportCancel = false;
   const modal = $('exportModal'); modal.classList.add('open');
-  $('exportTitle').textContent = kind === 'gif' ? 'Exporting GIF (silent — GIFs carry no audio)…' : 'Exporting MP4…';
+  $('exportTitle').textContent = kind === 'gif' ? 'Exporting GIF (silent — GIFs carry no audio)…' : kind === 'webm' ? 'Exporting WebM…' : 'Exporting MP4…';
   $('exportDownload').style.display = 'none'; $('btnExportClose').style.display = 'none';
   const setStatus = (t, f) => { $('exportStatus').textContent = t; $('exportBar').style.width = Math.round(f * 100) + '%'; onProgress(f, t); };
   try {
@@ -1084,6 +1480,23 @@ async function exportVideo(kind, opts = {}) {
         await FF.exec(args2, e => setStatus('Encoding MP4 (fallback codec)…', 0.65 + 0.3 * (e.progress || 0)));
       }
       outName = 'out.mp4'; mime = 'video/mp4';
+    } else if (kind === 'webm') {
+      if (audio) await FF.writeFile('audio.mp3', audio);
+      const mkArgs = codec => {
+        const a = ['-framerate', String(project.fps), '-i', 'f%04d.png'];
+        if (audio) a.push('-i', 'audio.mp3');
+        a.push('-c:v', codec, '-b:v', '1M', '-pix_fmt', 'yuv420p');
+        if (audio) a.push('-c:a', codec === 'libvpx-vp9' ? 'libopus' : 'libvorbis', '-shortest');
+        a.push('out.webm');
+        return a;
+      };
+      setStatus('Encoding WebM (VP9)…', 0.65);
+      try { await FF.exec(mkArgs('libvpx-vp9'), e => setStatus('Encoding WebM (VP9)…', 0.65 + 0.3 * (e.progress || 0))); }
+      catch (e) {
+        setStatus('Encoding WebM (VP8 fallback)…', 0.65);
+        await FF.exec(mkArgs('libvpx'), e => setStatus('Encoding WebM (VP8 fallback)…', 0.65 + 0.3 * (e.progress || 0)));
+      }
+      outName = 'out.webm'; mime = 'video/webm';
     } else {
       setStatus('Building GIF palette…', 0.65);
       await FF.exec(['-framerate', String(project.fps), '-i', 'f%04d.png', '-vf', 'palettegen', '-y', 'palette.png']);
@@ -1098,7 +1511,7 @@ async function exportVideo(kind, opts = {}) {
     setStatus('Done — your download is ready.', 1);
     const a = $('exportDownload');
     a.href = URL.createObjectURL(blob);
-    a.download = (project.name || 'toonmint').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() + (kind === 'gif' ? '.gif' : '.mp4');
+    a.download = (project.name || 'toonmint').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() + (kind === 'gif' ? '.gif' : kind === 'webm' ? '.webm' : '.mp4');
     a.style.display = ''; $('btnExportClose').style.display = '';
     $('exportTitle').textContent = 'Export complete';
     if (opts.autoDownload) a.click();
@@ -1112,6 +1525,7 @@ async function exportVideo(kind, opts = {}) {
   }
 }
 async function exportSprite() {
+  await ensureAllImages();
   const n = project.frames.length;
   const tw = 320, th = Math.round(320 * project.h / project.w);
   const L = C.spriteLayout(n, tw, th);
@@ -1139,12 +1553,24 @@ function syncHeader() {
   $('presetSel').value = project.preset || '16:9';
   $('bgColor').value = project.bgColor;
   $('transparentChk').checked = project.transparent;
-  applyZoom();
+  fitZoom();
 }
 function applyZoom() {
   stage.style.width = Math.round(project.w * zoom) + 'px';
   stage.style.height = Math.round(project.h * zoom) + 'px';
   $('zoomVal').textContent = Math.round(zoom * 100) + '%';
+}
+/* Fit the stage canvas to the stage-wrap's inner width (never above the
+   0.5 default, never below the 0.1 zoom floor). Goes through the same
+   zoom/applyZoom path as the +/− buttons, and pointer mapping derives
+   from the canvas's rendered rect, so drawing stays exact after a fit. */
+function fitZoom() {
+  const wrap = $('stageWrap');
+  if (!wrap || !project.w) return;
+  const avail = wrap.clientWidth - 28; /* stage-wrap horizontal padding */
+  if (avail <= 0) return;
+  zoom = Math.min(0.5, Math.max(0.1, avail / project.w));
+  applyZoom();
 }
 function wire() {
   document.querySelectorAll('#toolbar [data-tool]').forEach(b => {
@@ -1155,7 +1581,13 @@ function wire() {
   });
   $('btnUndo').addEventListener('click', doUndo);
   document.addEventListener('keydown', e => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); doUndo(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      /* Ctrl+Z belongs to the text field while the user is typing in one. */
+      const ae = document.activeElement;
+      const typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT' || ae.isContentEditable);
+      if (typing) return;
+      e.preventDefault(); doUndo();
+    }
     const map = { v: 'move', b: 'brush', p: 'pencil', e: 'eraser', l: 'line', r: 'rect', o: 'ellipse', g: 'fill', i: 'eyedropper' };
     if (!e.ctrlKey && !e.metaKey && map[e.key.toLowerCase()] && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT' && document.activeElement.tagName !== 'TEXTAREA') {
       tool = map[e.key.toLowerCase()];
@@ -1166,6 +1598,7 @@ function wire() {
   $('opacityInput').addEventListener('input', () => $('opacityVal').textContent = $('opacityInput').value + '%');
   $('zoomIn').addEventListener('click', () => { zoom = Math.min(2, zoom * 1.25); applyZoom(); });
   $('zoomOut').addEventListener('click', () => { zoom = Math.max(0.1, zoom / 1.25); applyZoom(); });
+  $('btnFitZoom').addEventListener('click', fitZoom);
   $('bgColor').addEventListener('input', () => { project.bgColor = $('bgColor').value; refreshStage(); scheduleSave(); });
   $('transparentChk').addEventListener('change', () => { project.transparent = $('transparentChk').checked; refreshStage(); scheduleSave(); });
   $('onionPrev').addEventListener('change', refreshStage);
@@ -1178,7 +1611,7 @@ function wire() {
     project.preset = $('presetSel').value; project.w = p.w; project.h = p.h;
     stage.width = p.w; stage.height = p.h;
     for (const cv of cells.values()) { /* cells keep old size; compositor scales */ }
-    applyZoom(); rebuildStrip(); refreshStage(); scheduleSave();
+    fitZoom(); rebuildStrip(); refreshStage(); scheduleSave();
     toast('Stage resized — existing drawings are scaled to fit');
   });
   $('btnPlay').addEventListener('click', playPlay);
@@ -1211,6 +1644,7 @@ function wire() {
   });
   $('btnDelFrame').addEventListener('click', () => {
     if (project.frames.length <= 1) { toast('Keep at least one frame'); return; }
+    if (!confirm('Delete frame ' + (cur + 1) + '? Its drawings are removed and object keyframes on it are dropped. This cannot be undone.')) return;
     project.scenes = C.sceneRemoveFrame(project.scenes, cur);
     const [gone] = project.frames.splice(cur, 1);
     for (const layer of project.layers) cells.delete(cellKey(gone.id, layer.id));
@@ -1238,6 +1672,8 @@ function wire() {
   });
   $('btnDelLayer').addEventListener('click', () => {
     if (project.layers.length <= 1) { toast('Keep at least one layer'); return; }
+    const lname = (project.layers.find(l => l.id === activeLayerId) || {}).name || 'this layer';
+    if (!confirm('Delete layer "' + lname + '"? Its drawings on every frame and its objects are removed. This cannot be undone.')) return;
     const i = project.layers.findIndex(l => l.id === activeLayerId);
     const [gone] = project.layers.splice(i, 1);
     for (const f of project.frames) cells.delete(cellKey(f.id, gone.id));
@@ -1264,13 +1700,15 @@ function wire() {
   $('btnAddText').addEventListener('click', () => {
     const t = prompt('Text:', 'Hello!');
     if (t === null) return;
+    if (!t.trim()) { toast('Nothing added — the text was empty'); return; }
     addObject('text', { text: t, fontSize: 64, color: $('colorInput').value, font: 'Segoe UI, sans-serif' },
       { x: project.w / 2, y: project.h / 2, rotation: 0, scale: 1, opacity: 1 });
   });
   $('btnAddBubble').addEventListener('click', () => {
     const t = prompt('Speech bubble text:', 'Hello!');
     if (t === null) return;
-    addObject('bubble', { text: t, fontSize: 40, fill: '#ffffff', stroke: '#1a1a2e', color: '#1a1a2e' },
+    if (!t.trim()) { toast('Nothing added — the bubble text was empty'); return; }
+    addObject('bubble', { text: t, fontSize: 40, fill: '#ffffff', stroke: '#1a1a2e', color: '#1a1a2e', style: 'rounded', tail: 'left' },
       { x: project.w / 2, y: project.h * 0.3, rotation: 0, scale: 1, opacity: 1 });
   });
   $('btnKeyframe').addEventListener('click', () => {
@@ -1281,20 +1719,45 @@ function wire() {
   });
   $('btnDelObj').addEventListener('click', () => {
     const o = selObj(); if (!o) return;
+    if (!confirm('Delete this ' + o.type + ' object and all its keyframes? This cannot be undone.')) return;
     project.objects = project.objects.filter(x => x.id !== o.id);
     selectedObjId = null;
     refreshObjPanel(); refreshStage(); rebuildStrip(); scheduleSave();
   });
   $('objText').addEventListener('change', () => { const o = selObj(); if (o) { o.props.text = $('objText').value; refreshStage(); scheduleSave(); } });
   $('objFontSize').addEventListener('change', () => { const o = selObj(); if (o) { o.props.fontSize = C.clamp(parseInt($('objFontSize').value, 10) || 44, 10, 200); refreshStage(); scheduleSave(); } });
-  $('objFill').addEventListener('input', () => { const o = selObj(); if (o && (o.type === 'shape' || o.type === 'bubble')) { o.props.fill = $('objFill').value; refreshStage(); scheduleSave(); } });
-  $('objScale').addEventListener('input', () => { const o = selObj(); if (!o) return; ensureKeyframe(o, cur).state.scale = parseInt($('objScale').value, 10) / 100; refreshStage(); });
+  $('objFill').addEventListener('input', () => {
+    const o = selObj(); if (!o) return;
+    const v = $('objFill').value;
+    /* D1: fill applies to shapes, bubbles, the rig (limbs + head) and text. */
+    if (o.type === 'shape' || o.type === 'bubble') o.props.fill = v;
+    else if (o.type === 'rig') { o.props.color = v; o.props.fill = v; }
+    else if (o.type === 'text') o.props.color = v;
+    else return;
+    refreshStage(); scheduleSave();
+  });
+  $('objScale').addEventListener('input', () => { const o = selObj(); if (!o) return; ensureKeyframeAnnounced(o, cur).state.scale = parseInt($('objScale').value, 10) / 100; refreshStage(); });
   $('objScale').addEventListener('change', () => { refreshObjPanel(); scheduleSave(); });
-  $('objRot').addEventListener('input', () => { const o = selObj(); if (!o) return; ensureKeyframe(o, cur).state.rotation = parseInt($('objRot').value, 10); refreshStage(); });
+  $('objRot').addEventListener('input', () => { const o = selObj(); if (!o) return; ensureKeyframeAnnounced(o, cur).state.rotation = parseInt($('objRot').value, 10); refreshStage(); });
   $('objRot').addEventListener('change', scheduleSave);
-  $('poseModeChk').addEventListener('change', refreshStage);
-  $('btnApplyScene').addEventListener('click', () => { const k = $('sceneSel').value; if (k) applyScene(k, false); });
-  $('btnSceneAll').addEventListener('click', () => { const k = $('sceneSel').value; if (k) applyScene(k, true); });
+  let poseToastShown = false;
+  $('poseModeChk').addEventListener('change', () => {
+    refreshStage();
+    if ($('poseModeChk').checked && !poseToastShown) {
+      poseToastShown = true;
+      toast('Pose mode is on: drag the stickman\'s joint handles (or drag it with the Move tool) to pose it. Your drawing tools still draw everywhere else on the stage.', 4600);
+    }
+  });
+  $('btnApplyScene').addEventListener('click', () => {
+    const k = $('sceneSel').value;
+    if (!k) { toast('Choose a background scene first — pick one from the "Background scene…" list'); return; }
+    applyScene(k, false);
+  });
+  $('btnSceneAll').addEventListener('click', () => {
+    const k = $('sceneSel').value;
+    if (!k) { toast('Choose a background scene first — pick one from the "Background scene…" list'); return; }
+    applyScene(k, true);
+  });
   /* audio */
   $('musicSel').addEventListener('change', () => {
     const v = $('musicSel').value;
@@ -1318,6 +1781,112 @@ function wire() {
     refreshWaveform();
     scheduleSave();
   });
+  /* props (U5) + image import (U2) */
+  $('btnAddProp').addEventListener('click', () => {
+    const kind = $('propSel').value;
+    if (!C.PROP_KINDS.includes(kind)) { toast('Choose a prop first'); return; }
+    const dims = { star: [130, 130], heart: [140, 130], tree: [150, 190], house: [200, 170], sun: [150, 150], cloud: [190, 120], flower: [110, 170], car: [230, 130] }[kind];
+    addObject('shape', { kind, w: dims[0], h: dims[1], fill: $('colorInput').value, stroke: '#1a1a2e', strokeWidth: 0 },
+      { x: project.w / 2, y: project.h / 2, rotation: 0, scale: 1, opacity: 1 });
+    toast('Prop added — move, scale, rotate and keyframe it like any shape');
+  });
+  $('btnAddImage').addEventListener('click', () => $('imageFile').click());
+  $('imageFile').addEventListener('change', async () => {
+    const f = $('imageFile').files[0]; $('imageFile').value = '';
+    if (!f) return;
+    if (!/^image\/(png|jpeg)$/.test(f.type)) { toast('Please choose a PNG or JPG image'); return; }
+    try {
+      const dataUrl = await new Promise((res, rej) => {
+        const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(f);
+      });
+      const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = dataUrl; });
+      const maxDim = Math.min(560, project.w * 0.5);
+      const k = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+      const o = addObject('image', { src: dataUrl, w: Math.round(img.naturalWidth * k), h: Math.round(img.naturalHeight * k), name: f.name },
+        { x: project.w / 2, y: project.h / 2, rotation: 0, scale: 1, opacity: 1 });
+      await ensureImage(o);
+      refreshStage(); rebuildStrip();
+      toast('Image added — it lives inside your project on this device and exports exactly as you see it');
+    } catch (e) { toast('That image could not be loaded'); }
+  });
+  /* object styling controls (U6/U7/U9) */
+  document.querySelectorAll('[data-pose]').forEach(b => b.addEventListener('click', () => applyPosePreset(b.dataset.pose)));
+  $('rigVariant').addEventListener('change', () => {
+    const o = selObj(); if (!o || o.type !== 'rig') return;
+    o.props.variant = $('rigVariant').value;
+    refreshStage(); scheduleSave();
+    toast('Stickman proportions: ' + $('rigVariant').selectedOptions[0].textContent);
+  });
+  for (const f of C.TEXT_FONTS) {
+    const op = document.createElement('option'); op.value = f.stack; op.textContent = f.name;
+    $('objFont').appendChild(op);
+  }
+  $('objFont').addEventListener('change', () => {
+    const o = selObj(); if (!o) return;
+    o.props.font = $('objFont').value; refreshStage(); scheduleSave();
+  });
+  $('objOutline').addEventListener('change', () => {
+    const o = selObj(); if (!o) return;
+    o.props.outline = $('objOutline').checked; refreshStage(); scheduleSave();
+  });
+  $('objOutlineWidth').addEventListener('change', () => {
+    const o = selObj(); if (!o) return;
+    o.props.outlineWidth = C.clamp(parseInt($('objOutlineWidth').value, 10) || 6, 1, 30); refreshStage(); scheduleSave();
+  });
+  $('objBubbleStyle').addEventListener('change', () => {
+    const o = selObj(); if (!o) return;
+    o.props.style = $('objBubbleStyle').value; refreshStage(); scheduleSave();
+  });
+  $('objBubbleTail').addEventListener('change', () => {
+    const o = selObj(); if (!o) return;
+    o.props.tail = $('objBubbleTail').value; refreshStage(); scheduleSave();
+  });
+  /* project file export/import (U1) */
+  $('btnExportProject').addEventListener('click', exportProjectFile);
+  $('btnImportProject').addEventListener('click', () => $('projectFile').click());
+  $('projectFile').addEventListener('change', async () => {
+    const f = $('projectFile').files[0]; $('projectFile').value = '';
+    if (!f) return;
+    try { await importProjectFileData(await f.text()); }
+    catch (e) { toast('That project file could not be read'); }
+  });
+  /* mic voiceover (U8) — recorded locally, becomes the project's audio */
+  let mediaRec = null, mediaChunks = [], mediaStream = null;
+  const stopRecUi = () => { $('btnRecordVoice').style.display = ''; $('btnStopVoice').style.display = 'none'; };
+  $('btnRecordVoice').addEventListener('click', async () => {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+      toast('Voice recording is not supported in this browser — you can still add an MP3/WAV file above'); return;
+    }
+    try {
+      mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (e) {
+      toast('Microphone permission was denied — your browser blocked it, so nothing was recorded'); return;
+    }
+    mediaChunks = [];
+    try {
+      mediaRec = new MediaRecorder(mediaStream);
+    } catch (e) {
+      mediaStream.getTracks().forEach(t => t.stop());
+      toast('Voice recording is not supported in this browser'); return;
+    }
+    mediaRec.ondataavailable = e => { if (e.data && e.data.size) mediaChunks.push(e.data); };
+    mediaRec.onstop = async () => {
+      if (mediaStream) mediaStream.getTracks().forEach(t => t.stop());
+      stopRecUi();
+      if (!mediaChunks.length) { toast('Nothing was recorded'); return; }
+      audioFileBlob = new Blob(mediaChunks, { type: mediaRec.mimeType || 'audio/webm' });
+      project.audio = { kind: 'file', name: 'Voiceover recording' };
+      audioEl.src = URL.createObjectURL(audioFileBlob);
+      $('musicSel').value = '';
+      $('musicState').textContent = 'Track: Voiceover recording (recorded on this device — it replaces any music track and is mixed into MP4/WebM exports)';
+      refreshWaveform(); scheduleSave();
+      toast('Voiceover saved as your project\'s audio track');
+    };
+    mediaRec.start();
+    $('btnRecordVoice').style.display = 'none'; $('btnStopVoice').style.display = '';
+    toast('Recording… speak now, then press Stop recording');
+  });
+  $('btnStopVoice').addEventListener('click', () => { if (mediaRec && mediaRec.state !== 'inactive') mediaRec.stop(); });
   /* tween assist */
   $('btnTween').addEventListener('click', applyTween);
   /* scenes */
@@ -1345,6 +1914,7 @@ function wire() {
   document.querySelectorAll('[data-demo]').forEach(b => b.addEventListener('click', () => loadDemo(b.dataset.demo)));
   /* export */
   $('btnExportMp4').addEventListener('click', () => exportVideo('mp4'));
+  $('btnExportWebm').addEventListener('click', () => exportVideo('webm'));
   $('btnExportGif').addEventListener('click', () => exportVideo('gif'));
   $('btnExportSprite').addEventListener('click', exportSprite);
   $('btnExportFrame').addEventListener('click', async () => downloadBlob(await renderFrameBlob(cur), 'toonmint-frame-' + (cur + 1) + '.png'));
@@ -1372,6 +1942,11 @@ window.ToonMint = {
   get sceneLibrary() { return sceneLibrary; },
   get currentProjectId() { return currentProjectId; },
   exportMP4: (opts = {}) => exportVideo('mp4', { throwOnError: true, ...opts }),
+  exportWebM: (opts = {}) => exportVideo('webm', { throwOnError: true, ...opts }),
   exportGIF: (opts = {}) => exportVideo('gif', { throwOnError: true, ...opts }),
-  version: '1.0.0',
+  exportProjectFile, importProjectFileData, applyPosePreset, applySceneKind: applyScene,
+  ensureAllImages,
+  get selectedObject() { return selObj(); },
+  selectObject: id => { selectedObjId = id; refreshObjPanel(); refreshStage(); },
+  version: '1.1.0',
 };
