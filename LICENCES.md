@@ -27,9 +27,18 @@ The @ffmpeg/ffmpeg class worker (`assets/js/ffworker/worker.js`, `const.js`,
 (MIT © FFmpeg.wasm authors) because its relative imports cannot resolve inside
 a blob-URL module worker; it is served same-origin, unmodified.
 
+## Voiceover
+The optional generated voiceover is spoken by Microsoft's Edge read-aloud
+voices (e.g. en-US-AriaNeural, ur-PK-UzmaNeural), fetched line by line at
+export time through the fleet's keyless tts-relay Worker. The voices are a
+Microsoft service, used under Microsoft's terms; ToonMint bundles no voice
+recordings. The visitor's own uploaded narration remains their own work.
+
 ## Artwork
-All built-in scenes (sky, sunset, night, room) and demo projects are generated
-in code by ToonMint itself — no third-party art is bundled.
+All stage backdrops (prison, island, city, forest, mountain, desert, room,
+cave, sea, field) and the stick figures themselves are generated in code by
+ToonMint itself — no third-party art is bundled. The four built-in example
+stories are original works written for ToonMint.
 
 ## ToonMint code
 ToonMint's own source in this repository is the product of the WebMint fleet.

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>How ToonMint Works — Frames, Layers, Keyframes Explained</title>
-<meta name="description" content="How ToonMint works: frame-by-frame drawing with onion skin, layers, keyframes and automatic in-betweening, pose mode, music and export — all in your browser.">
+<title>How ToonMint Works — From Story Text to Stickman Video</title>
+<meta name="description" content="How ToonMint turns a written story into a stickman video: scene splitting, character casting, a jointed animation rig with 16 actions, voiceover options and on-device rendering — explained honestly.">
 <link rel="canonical" href="https://toonmint.pages.dev/how-it-works/">
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-9315EXVFN3"></script>
 <script>
@@ -15,13 +15,13 @@ gtag('config', 'G-9315EXVFN3');
 </script>
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="ToonMint">
-<meta property="og:title" content="How ToonMint Works — Frames, Layers, Keyframes Explained">
-<meta property="og:description" content="How ToonMint works: frame-by-frame drawing with onion skin, layers, keyframes and automatic in-betweening, pose mode, music and export — all in your browser.">
+<meta property="og:title" content="How ToonMint Works — From Story Text to Stickman Video">
+<meta property="og:description" content="Scene splitting, character casting, a jointed stick-figure rig, voiceover and on-device rendering — how a story becomes a stickman video.">
 <meta property="og:url" content="https://toonmint.pages.dev/how-it-works/">
 <meta property="og:image" content="https://toonmint.pages.dev/assets/og.png">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="How ToonMint Works — Frames, Layers, Keyframes Explained">
-<meta name="twitter:description" content="How ToonMint works: frame-by-frame drawing with onion skin, layers, keyframes and automatic in-betweening, pose mode, music and export — all in your browser.">
+<meta name="twitter:title" content="How ToonMint Works — From Story Text to Stickman Video">
+<meta name="twitter:description" content="How ToonMint turns story text into a stickman video, step by step, honestly explained.">
 <meta name="twitter:image" content="https://toonmint.pages.dev/assets/og.png">
 <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="../assets/img/favicon.ico" sizes="any">
@@ -33,36 +33,60 @@ gtag('config', 'G-9315EXVFN3');
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets/css/style.css">
 <script type="application/ld+json">
-{"@context": "https://schema.org", "@graph": [{"@type": "WebPage", "name": "How ToonMint Works \u2014 Frames, Layers, Keyframes Explained", "description": "How ToonMint works: frame-by-frame drawing with onion skin, layers, keyframes and automatic in-betweening, pose mode, music and export \u2014 all in your browser.", "url": "https://toonmint.pages.dev/how-it-works/", "isPartOf": {"@type": "WebSite", "name": "ToonMint", "url": "https://toonmint.pages.dev/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "ToonMint", "item": "https://toonmint.pages.dev/"}, {"@type": "ListItem", "position": 2, "name": "How ToonMint Works", "item": "https://toonmint.pages.dev/how-it-works/"}]}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Does ToonMint need an account or a server?", "acceptedAnswer": {"@type": "Answer", "text": "No. ToonMint is a complete 2D animation studio that runs in your browser tab. There is no server and no account: your drawings, poses and projects live on your own device and are autosaved there, in your browser's IndexedDB, as you work."}}, {"@type": "Question", "name": "What are the two ways to animate in ToonMint?", "acceptedAnswer": {"@type": "Answer", "text": "Frame by frame: draw on a frame, add another frame, draw again, with onion skin showing the previous and next frames ghosted under your drawing. Or keyframes and in-betweens: put an object somewhere on frame 1, set a keyframe, move to frame 8, move the object, set another keyframe — ToonMint generates every frame between automatically. This is called tweening."}}, {"@type": "Question", "name": "How do layers work in ToonMint?", "acceptedAnswer": {"@type": "Answer", "text": "Every frame is a stack of layers: a Background layer for scenery, a Character layer, a Foreground layer — and you can add more. Drawings live on one layer of one frame; objects live on a layer across the whole timeline. You can hide, lock or fade any layer."}}, {"@type": "Question", "name": "Can I add music to an animation?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Add a built-in Kevin MacLeod track (CC BY 4.0) or your own audio file; it plays in sync with the preview and is mixed into MP4 exports."}}, {"@type": "Question", "name": "Do my files ever leave my device?", "acceptedAnswer": {"@type": "Answer", "text": "No. Nothing is uploaded — there is nowhere to upload to. When you export, your frames are rendered and encoded on your device with FFmpeg.wasm."}}]}]}
+{"@context": "https://schema.org", "@graph": [{"@type": "WebPage", "name": "How ToonMint Works — From Story Text to Stickman Video", "description": "How ToonMint turns a written story into a stickman video: scene splitting, character casting, a jointed animation rig with 16 actions, voiceover options and on-device rendering.", "url": "https://toonmint.pages.dev/how-it-works/", "isPartOf": {"@type": "WebSite", "name": "ToonMint", "url": "https://toonmint.pages.dev/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "ToonMint", "item": "https://toonmint.pages.dev/"}, {"@type": "ListItem", "position": 2, "name": "How it works", "item": "https://toonmint.pages.dev/how-it-works/"}]}]}
 </script>
 </head>
 <body>
 <header class="topbar">
   <a class="brand" href="../"><img class="brand-mark" src="../assets/img/logo.svg" width="30" height="30" alt="" aria-hidden="true"><span>Toon<strong>Mint</strong></span></a>
-  <nav><a href="../">Studio</a><a href="../how-it-works/">How it works</a><a href="../pose-mode/">Pose mode</a><a href="../export-guide/">Export guide</a><a href="../privacy/">Privacy</a></nav>
+  <nav><a href="../#maker">Maker</a><a href="../how-it-works/">How it works</a><a href="../export-guide/">Export guide</a><a href="../privacy/">Privacy</a></nav>
 </header>
 <div class="ad-slot leader-slot" data-slot="page-top"></div>
 <main class="page">
 <h1>How ToonMint works</h1>
-<p>ToonMint is a complete 2D animation studio that runs in this browser tab. There is no server and no account: your drawings, poses and projects live on your own device and are autosaved there (in your browser's IndexedDB) as you work.</p>
-<h2>Two ways to animate</h2>
-<p><strong>Frame by frame.</strong> Draw on a frame, add another frame, draw again. Turn on <em>onion skin</em> to see the previous (and next) frame ghosted under your drawing so motion stays smooth. Each frame has a <em>hold</em> — how many ticks (1/FPS each) it stays on screen — so a held drawing and fast action can mix in one timeline.</p>
-<p><strong>Keyframes and in-betweens.</strong> Objects — shapes, text, speech bubbles and the stickman — don't need redrawing. Put an object somewhere on frame 1, set a keyframe, move to frame 8, move the object, set another keyframe. ToonMint generates every frame between automatically, with the easing you choose (linear, smooth, bounce, back…). This is called tweening, and it is how most quick story animations are made.</p>
-<h2>Layers</h2>
-<p>Every frame is a stack of layers: a Background layer for scenery, a Character layer, a Foreground layer — and you can add more. Drawings live on one layer of one frame; objects live on a layer across the whole timeline. Hide, lock or fade any layer.</p>
-<h2>Pose mode</h2>
-<p>The built-in stickman is a jointed rig. In <a href="../pose-mode/">pose mode</a> you drag its hands, feet, knees, elbows and head; two-bone inverse kinematics bends the limbs naturally. Pose it one way on frame 1 and another way on frame 8 and it moves between the poses on its own.</p>
-<h2>Music and export</h2>
-<p>Add a built-in Kevin MacLeod track (CC BY 4.0) or your own audio file; it plays in sync with the preview and is mixed into MP4 exports. When you export, your frames are rendered and encoded on your device with FFmpeg.wasm — see the <a href="../export-guide/">export guide</a> for formats and honest limits.</p>
-<h2>Your files never leave your device</h2>
-<p>Nothing is uploaded — there is nowhere to upload to. Read the <a href="../privacy/">privacy page</a> for exactly what is stored where.</p>
+<p>ToonMint follows the same pipeline faceless story channels use — script, storyboard, consistent characters, voiceover, final edit — and automates every step in your browser. Here is exactly what happens between pasting a story and downloading a video, with no marketing fog: ToonMint is a <strong>rule-based story engine</strong>, not a cloud AI, and this page explains the rules.</p>
+
+<h2>1 · Your story becomes a script of scenes</h2>
+<p>The story engine splits your text into beats — roughly one event per sentence — and builds a storyboard card for each. Every scene gets three things automatically:</p>
+<ul>
+<li><strong>A caption</strong> — the first few words of the beat, trimmed into the short, bold on-screen text that story Shorts use.</li>
+<li><strong>A length</strong> — paced to natural narration speed (about 156 words a minute), so scenes last as long as their line takes to say.</li>
+<li><strong>An action and a place</strong> — chosen by matching the words in the sentence (see below). Places carry over from scene to scene until the story moves somewhere new, the way a real film stays in a location.</li>
+</ul>
+
+<h2>2 · Characters are cast once, and stay consistent</h2>
+<p>Names in your story (or a <em>“Characters: Ali, Sara”</em> line at the top, if you add one) are cast as stickmen, each with its own glow colour — up to three on stage at once. The same character keeps the same colour and look in every scene. The characters a scene names are the ones who appear in it; if a scene names nobody, your hero carries it.</p>
+
+<h2>3 · A jointed rig does the acting — nothing is hand-drawn</h2>
+<p>Each stickman is a skeleton of joints animated by maths: walking and running are sine-wave gait cycles, jumps and falls are eased one-shot moves, and every action settles in and out at scene edges so cuts never snap. That is why the motion is smooth instead of shaky — there are no hand-drawn frames. The action library has 16 moves:</p>
+<p><strong>Stand/talk · Walk · Run/chase · Jump · Climb · Swim · Dig · Row/sail · Push · Fall · Sit/wait · Point/look · Celebrate · Scared · Fight · Sleep</strong> — plus a flinch for whoever is on the receiving end of a fight.</p>
+<p>The engine picks actions from your verbs: <em>escaped</em> and <em>ran</em> run, <em>swam</em> swims, <em>dug</em> digs, <em>climbed</em> climbs. Places work the same way — <em>prison, island, sea, city, forest, mountain, desert, room, cave, open field</em> — drawn as clean vector backdrops at the moment the story arrives there. If a scene's words match nothing, it falls back to a sensible default, and you can change any scene's action or place on its storyboard card before exporting.</p>
+
+<h2>4 · Voice: two different things, labelled honestly</h2>
+<ul>
+<li><strong>Preview voice</strong> — while you watch the preview, the story is spoken by <strong>your own device's built-in speech voice</strong> (the one your phone or computer already has). It costs nothing and never leaves your device, but it is not the voice in the file.</li>
+<li><strong>Exported voiceover</strong> — when you export with a voice chosen, each story line is sent, one at a time, to our voice relay, which speaks it with a Microsoft Edge voice (English US/GB or Urdu) and returns the audio. Those clips are placed at their scene timings and mixed under the music in the final file — so yes, the downloaded video really contains the spoken voiceover. If the relay can't be reached, the export finishes with music and captions only, and the page tells you that plainly instead of pretending.</li>
+<li><strong>Your own voice</strong> — upload one audio file of yourself narrating and it replaces the generated voice in the mix, untouched.</li>
+</ul>
+
+<h2>5 · The render: preview and export are the same picture</h2>
+<p>One renderer draws both the preview and the exported frames, so the file you download is the preview you approved, frame for frame. Export draws every frame at full size (1080×1920 or 1920×1080, 24 frames a second) and assembles them with FFmpeg.wasm — the FFmpeg video encoder compiled to run in your browser — adding the voice and music and handing you an MP4 or WebM. Nothing about the render happens on a server.</p>
+
+<h2>Honest limits</h2>
+<ul>
+<li>Clear, simple sentences animate best. One event per sentence is the sweet spot.</li>
+<li>The action library is 16 moves; a very unusual scene gets the closest match, which you can override per scene.</li>
+<li>Shorts hold up to 20 scenes (about a minute); long videos up to 40 (about five minutes). Longer stories are paced down to fit, never cut off mid-sentence.</li>
+<li>Rendering is real work for your device: a one-minute Short is 1,440 frames. Weak phones will take a few minutes — the progress bar is honest about it.</li>
+</ul>
+<p><a href="../#maker">Open the maker</a> and try it with a ready story — the prison escape is loaded for you.</p>
 </main>
 <section class="sisters">
   <h2>Related sites</h2>
   <div class="sister-grid"><a class="sister-card" style="--sc:#00BFA5" href="https://cutmint.pages.dev"><span class="sister-mark">C</span><span class="sister-body"><strong>CutMint</strong><span>Auto video editor in your browser</span></span><span class="sister-go">Open →</span></a><a class="sister-card" style="--sc:#C51162" href="https://soundmint-b7t.pages.dev"><span class="sister-mark">S</span><span class="sister-body"><strong>SoundMint</strong><span>Beat maker &amp; voice studio</span></span><span class="sister-go">Open →</span></a><a class="sister-card" style="--sc:#AEEA00" href="https://photomint.pages.dev"><span class="sister-mark">P</span><span class="sister-body"><strong>PhotoMint</strong><span>Photo editor &amp; ID photos</span></span><span class="sister-go">Open →</span></a></div>
 </section>
 <div class="ad-slot" data-slot="page-bottom"></div>
-<footer><p><strong>ToonMint</strong> — free 2D animation studio. Everything runs on your device; nothing is uploaded. · <a href="/#all-our-websites">All our websites</a> · <a href="https://araplhn.org/4/61b58e6d25be57e93412f6c7ef01283a" target="_blank" rel="sponsored noopener">Sponsored</a></p></footer>
+<footer><p><strong>ToonMint</strong> — free stickman video maker. Your story is animated and rendered on your device. · <a href="/#all-our-websites">All our websites</a> · <a href="https://araplhn.org/4/61b58e6d25be57e93412f6c7ef01283a" target="_blank" rel="sponsored noopener">Sponsored</a></p></footer>
 <script src="/assets/js/ads.js" defer></script>
 </body>
 </html>
