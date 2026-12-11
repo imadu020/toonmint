@@ -5,7 +5,7 @@
    (one short request per scene, when a generated voice is chosen) and
    the one-time FFmpeg engine download. */
 
-import { buildStoryboard, sceneDuration, ACTIONS, STAGES, EXAMPLES } from './engine.js';
+import { buildStoryboard, sceneDuration, scriptStats, buildPublishPack, ACTIONS, STAGES, EXAMPLES } from './engine.js';
 import { buildTimeline, segmentAt, drawFrame, drawThumb } from './render.js';
 import * as FF from './ffwrap.js';
 
@@ -22,6 +22,10 @@ const els = {
   screen: $('screenCanvas'), btnPlay: $('btnPlay'), btnRestart: $('btnRestart'),
   sceneInfo: $('sceneInfo'), btnMp4: $('btnExportMp4'), btnWebm: $('btnExportWebm'),
   voiceNotice: $('voiceNotice'), toast: $('toast'),
+  meter: $('scriptMeter'), meterBar: $('meterBar'), meterText: $('meterText'),
+  draftNote: $('draftNote'), btnClearDraft: $('btnClearDraft'),
+  publish: $('publishSection'), publishText: $('publishText'),
+  btnCopyPack: $('btnCopyPack'), btnDownloadPack: $('btnDownloadPack'),
   modal: $('exportModal'), exTitle: $('exportTitle'), exStatus: $('exportStatus'),
   exBar: $('exportBar'), exDownload: $('exportDownload'), exClose: $('btnExportClose'),
   exCancel: $('btnExportCancel'), wordCount: $('wordCount'),
@@ -68,6 +72,7 @@ function build() {
   els.btnPlay.disabled = false;
   els.btnRestart.disabled = false;
   els.sceneInfo.textContent = `Storyboard ready — ${sb.scenes.length} scenes, ≈${Math.round(buildTimeline(sb).total)} seconds. Press Play, or Export.`;
+  refreshPublish();
   els.board.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
@@ -194,9 +199,67 @@ function moveScene(i, d) {
 }
 function afterEdit(rebuild) {
   stopPreview();
+  refreshPublish();
   if (rebuild) renderBoard();
   updateMeta();
   if (state.sb.scenes.length) drawFrame(els.screen.getContext('2d'), state.sb, buildTimeline(state.sb), 0);
+}
+
+
+/* ---------------- script meter, draft, publish pack ---------------- */
+
+const DRAFT_KEY = 'toonmint-draft-v1';
+
+function refreshMeter() {
+  if (!els.meter) return;
+  const st = scriptStats(els.story.value, formatOf());
+  els.meter.classList.toggle('good', st.verdict === 'good');
+  const pct = st.words ? Math.min(100, Math.round(100 * st.words / st.hi)) : 0;
+  els.meterBar.style.width = pct + '%';
+  const fmtName = st.format === 'long' ? 'Long 16:9' : 'Short 9:16';
+  const advice = st.verdict === 'empty'
+    ? `Aim for ${st.lo}–${st.hi} words for a ${fmtName} video.`
+    : st.verdict === 'short'
+      ? `A little short for ${fmtName} — aim for ${st.lo}–${st.hi} words. Add a beat or two.`
+      : st.verdict === 'long'
+        ? `Long for ${fmtName} — scenes will be squeezed to fit. Trim towards ${st.lo}–${st.hi} words, or switch format.`
+        : `Good length for ${fmtName}. Build the storyboard when ready.`;
+  els.meterText.innerHTML = st.words
+    ? `<strong>${st.words} words · ${st.sentences} scenes · ≈${st.seconds}s</strong> with the title card. ${advice}`
+    : advice;
+}
+
+function saveDraft() {
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({
+      story: els.story.value, title: els.title.value, color: els.color.value,
+      voice: els.voice.value, music: els.music.value, format: formatOf(),
+    }));
+    if (els.draftNote) els.draftNote.textContent = 'Draft saved on this device — it will be here when you come back.';
+  } catch (e) { /* storage unavailable (private mode) — maker still works */ }
+}
+function loadDraft() {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+    return d && typeof d.story === 'string' && d.story.trim() ? d : null;
+  } catch (e) { return null; }
+}
+function applyDraft(d) {
+  els.story.value = d.story;
+  if (d.title) els.title.value = d.title;
+  if (d.color) els.color.value = d.color;
+  if (d.voice !== undefined) els.voice.value = d.voice;
+  if (d.music !== undefined) els.music.value = d.music;
+  if (d.format) {
+    const r = document.querySelector(`input[name="fmt"][value="${d.format}"]`);
+    if (r) r.checked = true;
+  }
+}
+
+function refreshPublish() {
+  if (!els.publish || !state.sb || !state.sb.scenes.length) return;
+  els.publish.hidden = false;
+  els.publishText.value = buildPublishPack(state.sb, { music: !!els.music.value });
 }
 
 /* ---------------- preview ---------------- */
@@ -487,6 +550,27 @@ els.exClose.addEventListener('click', () => els.modal.classList.remove('open'));
 els.story.addEventListener('input', () => {
   const w = els.story.value.trim().split(/\s+/).filter(Boolean).length;
   els.wordCount.textContent = els.story.value.trim() ? `${w} words` : '';
+  refreshMeter();
+  saveDraft();
+});
+[els.title, els.voice].forEach(el => el.addEventListener('input', saveDraft));
+els.music.addEventListener('change', () => { saveDraft(); refreshPublish(); });
+if (els.btnClearDraft) els.btnClearDraft.addEventListener('click', () => {
+  try { localStorage.removeItem(DRAFT_KEY); } catch (e) {}
+  if (els.draftNote) els.draftNote.textContent = 'Saved draft forgotten. Your text above is untouched until you leave.';
+  toast('Saved draft forgotten.');
+});
+if (els.btnCopyPack) els.btnCopyPack.addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(els.publishText.value); toast('Publish pack copied.'); }
+  catch (e) { els.publishText.select(); toast('Select the text and copy it manually.'); }
+});
+if (els.btnDownloadPack) els.btnDownloadPack.addEventListener('click', () => {
+  const blob = new Blob([els.publishText.value], { type: 'text/plain' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = slug(state.sb ? state.sb.title : 'toonmint') + '-publish-pack.txt';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 });
 document.querySelectorAll('[data-example]').forEach(btn => {
   btn.addEventListener('click', () => {
@@ -499,20 +583,37 @@ document.querySelectorAll('[data-example]').forEach(btn => {
   });
 });
 document.querySelectorAll('input[name="fmt"]').forEach(r => {
-  r.addEventListener('change', () => { if (els.story.value.trim()) build(); });
+  r.addEventListener('change', () => { refreshMeter(); saveDraft(); if (els.story.value.trim()) build(); });
 });
-els.color.addEventListener('change', () => { if (els.story.value.trim()) build(); });
+els.color.addEventListener('change', () => { saveDraft(); if (els.story.value.trim()) build(); });
 
 /* First paint: load the prison-escape story and build it, so the maker
    is alive the moment the page opens. */
 (function init() {
-  const ex = EXAMPLES[0];
-  els.story.value = ex.story;
-  els.title.value = ex.title;
+  const params = new URLSearchParams(location.search);
+  const wanted = EXAMPLES.find(e => e.id === params.get('example'));
+  const draft = wanted ? null : loadDraft();
+  if (params.get('format') === 'long' || params.get('format') === 'short') {
+    const r = document.querySelector(`input[name="fmt"][value="${params.get('format')}"]`);
+    if (r) r.checked = true;
+  }
+  if (wanted) {
+    els.story.value = wanted.story;
+    els.title.value = wanted.title;
+  } else if (draft) {
+    applyDraft(draft);
+  } else {
+    const ex = EXAMPLES[0];
+    els.story.value = ex.story;
+    els.title.value = ex.title;
+  }
   els.story.dispatchEvent(new Event('input'));
+  if (draft && els.draftNote) els.draftNote.textContent = 'Welcome back — your saved draft was restored from this device.';
   build();
-  els.board.hidden = true; // keep the page top clean; cards appear on Build
-  window.scrollTo(0, 0);
+  if (!wanted) {
+    els.board.hidden = true; // keep the page top clean; cards appear on Build
+    window.scrollTo(0, 0);
+  }
 })();
 
 /* Test hooks (used by tools/render-proof.mjs; harmless in production). */

@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://toonmint.pages.dev/</loc><lastmod>2026-12-09</lastmod><changefreq>weekly</changefreq><priority>1.0</priority></url>
-  <url><loc>https://toonmint.pages.dev/how-it-works/</loc><lastmod>2026-12-09</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
-  <url><loc>https://toonmint.pages.dev/export-guide/</loc><lastmod>2026-12-09</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
-  <url><loc>https://toonmint.pages.dev/privacy/</loc><lastmod>2026-12-09</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://toonmint.pages.dev/</loc><lastmod>2026-12-11</lastmod><changefreq>weekly</changefreq><priority>1.0</priority></url>
+  <url><loc>https://toonmint.pages.dev/faceless-youtube-video-maker/</loc><lastmod>2026-12-11</lastmod><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://toonmint.pages.dev/stickman-shorts-maker/</loc><lastmod>2026-12-11</lastmod><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://toonmint.pages.dev/stickman-explainer-video/</loc><lastmod>2026-12-11</lastmod><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://toonmint.pages.dev/story-ideas/</loc><lastmod>2026-12-11</lastmod><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://toonmint.pages.dev/how-it-works/</loc><lastmod>2026-12-11</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://toonmint.pages.dev/export-guide/</loc><lastmod>2026-12-11</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://toonmint.pages.dev/privacy/</loc><lastmod>2026-12-11</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>
 </urlset>

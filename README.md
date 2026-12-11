@@ -24,6 +24,7 @@ scenes) and Long 1920×1080 (≈5 min, ≤40 scenes).
 ## Layout
 - `index.html` — the maker is the homepage (story in → storyboard → video out)
 - `how-it-works/`, `export-guide/`, `privacy/` — guide pages (privacy names the voiceover data flow)
+- `faceless-youtube-video-maker/`, `stickman-shorts-maker/`, `stickman-explainer-video/`, `story-ideas/` — query guides + 12-story library (11 Dec SEO pass, see `SEO_11DEC.md`); maker supports `?example=<id>` deep links, a live script meter, draft autosave and a publish pack
 - `assets/js/engine.js` — pure story engine (splitting, casting, action/stage inference, pacing) — Node-testable
 - `assets/js/rig.js` — pure stick-figure rig: FK skeleton + procedural action library (17 actions incl. flinch)
 - `assets/js/stages.js` — 10 code-drawn vector stages

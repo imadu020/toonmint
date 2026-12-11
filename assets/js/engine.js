@@ -212,7 +212,11 @@ export function buildStoryboard(storyText, opts = {}) {
   const maxTotal = format === 'long' ? 300 : 78;
   const characters = detectCharacters(storyText, opts);
   const hero = characters[0].name;
-  let sentences = splitSentences(storyText)
+  // Strip the cast line BEFORE splitting: it has no full stop, so the
+  // splitter would merge it into the first sentence and the filter
+  // below would then delete scene one.
+  const bodyText = String(storyText || '').replace(/^\s*characters?\s*[:\-].*$/im, '');
+  let sentences = splitSentences(bodyText)
     .filter(s => !/^\s*characters?\s*[:\-]/i.test(s));
   if (!sentences.length) return { title: opts.title || 'My Story', format, characters, scenes: [], totalDuration: 0 };
   // Merge overflow sentences into the tail scenes so nothing is dropped.
@@ -258,7 +262,7 @@ export function buildStoryboard(storyText, opts = {}) {
 
 export const EXAMPLES = [
   {
-    id: 'escape',
+    id: 'escape', kind: 'Survival story',
     title: 'HE DUG HIS WAY OUT',
     blurb: 'A prisoner, a stolen spoon, and one long tunnel.',
     story: `Arman had spent six years inside a cold prison cell.
@@ -274,7 +278,7 @@ He climbed onto the far bank, shaking and laughing.
 For the first time in six years, Arman was free.`,
   },
   {
-    id: 'island',
+    id: 'island', kind: 'Survival story',
     title: 'ALONE ON THE ISLAND',
     blurb: 'Nine days of sea, sand and watching the horizon.',
     story: `A storm smashed Mina's boat against the rocks.
@@ -290,7 +294,7 @@ She jumped and waved both arms above her head.
 The boat turned towards her, and Mina laughed and cried at once.`,
   },
   {
-    id: 'heist',
+    id: 'heist', kind: 'Comedy story',
     title: 'THE HEIST THAT FAILED',
     blurb: 'The perfect plan lasted exactly nine minutes.',
     story: `Rafi and Dev planned the perfect bank robbery in the city.
@@ -305,7 +309,7 @@ Bruno caught them both before they reached the corner.
 The perfect plan had failed in nine minutes.`,
   },
   {
-    id: 'climber',
+    id: 'climber', kind: 'Motivation',
     title: 'THE LAST CLIMBER',
     blurb: 'A father\u2019s flag waited twenty years on the summit.',
     story: `Yusuf climbed the white mountain alone, chasing a flag left by his father.
@@ -320,4 +324,162 @@ At sunset he reached the summit and found the old flag.
 He raised both arms to the orange sky.
 Yusuf had done what his father could not.`,
   },
+  {
+    id: 'well', kind: 'Moral story',
+    title: 'THE VILLAGE WELL',
+    blurb: 'A dry well, a long rope, and a village that shares.',
+    story: `Characters: Omar, Lina
+The village well ran dry in the hottest week of summer.
+Omar walked to the old well beyond the fields every morning.
+He dug deeper with Lina while the sun climbed higher.
+On the third day they heard water moving under the stones.
+Omar climbed down the rope and filled the first bucket.
+Lina pulled the bucket up and ran to tell the village.
+Soon every family carried water home from the old well.
+Omar and Lina sat in the shade, tired and smiling.
+The village had water again because two people kept digging.`,
+  },
+  {
+    id: 'rain', kind: 'Explainer',
+    title: 'HOW RAIN REALLY WORKS',
+    blurb: 'A simple science explainer a child can follow.',
+    story: `Characters: Zara
+Zara watched a puddle shrink under the warm morning sun outside her house.
+The warm water rose into the air as invisible vapour.
+High above the field, the vapour cooled and gathered into a cloud.
+Tiny drops joined together until they grew too heavy to float.
+Then the cloud let go, and rain fell over the whole village.
+Zara ran outside and caught the drops in her hands.
+The rain filled the puddle, the river, and the roots of every tree.
+Zara pointed at the cloud and explained it to her brother.
+Tomorrow the sun would lift the water up into the sky and start the whole journey again.`,
+  },
+  {
+    id: 'coins', kind: 'Money lesson',
+    title: 'SARA AND THE TEN COINS',
+    blurb: 'Saving a little, often — a gentle money story.',
+    story: `Characters: Sara
+Sara earned ten coins helping her neighbour carry shopping home.
+She wanted a red kite from the market that same day.
+Instead, Sara put five coins in a tin under her bed.
+Every week she added a few more coins and waited.
+Her friends laughed, but Sara watched the tin grow heavier.
+One morning she opened the tin and counted slowly.
+There was enough for the kite and a gift for her mother.
+Sara flew the kite over the field, proud and patient.
+Saving a little had bought more than spending everything.`,
+  },
+  {
+    id: 'rescue', kind: 'Survival story',
+    title: 'THE FISHERMAN AND THE STORM',
+    blurb: 'A small boat, a big sea, one brave turn back.',
+    story: `Characters: Bilal
+Bilal pushed his small boat into the sea before sunrise.
+By noon, black waves were rising higher than his boat.
+He saw a swimmer waving far from the shore.
+Bilal rowed towards the swimmer through the driving rain.
+He pulled the tired man into the boat with both arms.
+Together they rowed for the beach as the storm shouted.
+At last the boat slid onto the sand and both men fell down, laughing.
+Bilal sat on the wet sand, breathing hard and grateful.
+Bilal had gone out for fish and come home with a friend.`,
+  },
+  {
+    id: 'robot', kind: 'Kids story',
+    title: 'THE KIND LITTLE ROBOT',
+    blurb: 'A city robot learns what helping really means.',
+    story: `Characters: Bolt, Amara
+Bolt was a little robot who swept the city street every day.
+One morning Amara dropped her books across the road.
+Bolt pushed the books into a neat pile with his metal arms.
+Then he saw an old man waiting to cross the busy street.
+Bolt stood in the road and pointed until every cart stopped.
+The old man crossed slowly and patted Bolt on the head.
+That evening Amara drew a smiling face on Bolt with chalk.
+Bolt could not smile back, but his lights glowed brighter.
+A kind heart can shine through metal too.`,
+  },
+  {
+    id: 'exam', kind: 'Motivation',
+    title: 'THE NIGHT BEFORE THE EXAM',
+    blurb: 'One scared student, one honest plan, one good morning.',
+    story: `Characters: Hamza
+Hamza sat at his desk the night before the big exam, scared.
+His books looked taller than a mountain.
+He wrote a short plan and studied one small part at a time.
+Every hour he walked around the room and drank some water.
+At ten o'clock he closed the books and slept.
+In the morning Hamza walked to school calm and ready.
+He read each question slowly and answered what he knew.
+When the results came, Hamza jumped and cheered with joy.
+Small steps had carried him over the mountain.`,
+  },
+  {
+    id: 'tree', kind: 'Nature story',
+    title: 'THE TREE HE PLANTED AT SEVEN',
+    blurb: 'Twenty years of shade from one small seed.',
+    story: `Characters: Idris
+When Idris was seven, he dug a hole behind his house.
+He planted a tiny seed and watered it every evening.
+The seed became a sprout, then a thin green tree.
+Idris climbed its branches and read books in its shade.
+Years later, his own children played under the same tree.
+Birds built nests in the forest of leaves above them.
+On hot days the whole street sat in its cool shadow.
+Idris smiled at the giant tree he had planted at seven.
+The best time to plant a tree was years ago, and he had.`,
+  },
+  {
+    id: 'moon', kind: 'Adventure',
+    title: 'THE GIRL WHO CHASED THE MOON',
+    blurb: 'A hill, a ladder of stars, and a promise kept.',
+    story: `Characters: Noor
+Noor promised her little brother she would touch the moon.
+That night she climbed the tallest hill behind the village.
+She jumped from the highest rock, but the moon stayed far away.
+Noor sat in the grass and watched it climb the sky.
+Then she ran home and drew the moon on her brother's wall.
+She painted silver stars all around the big round moon.
+Her brother touched the drawing and laughed with joy.
+Noor had not reached the moon, but she had brought it home.
+Some promises are kept in ways we never expect.`,
+  },
 ];
+
+/* ---------------- script meter + publish pack (pure) ---------------- */
+
+/* Honest pacing estimate: narration runs at ~156 words/minute in this
+   engine (2.6 words/second), plus the 1.6s title card. Guidance ranges
+   are the lengths that fill each format without scene-squeezing. */
+export function scriptStats(text, format = 'short') {
+  const clean = String(text || '').replace(/^\s*characters?\s*[:\-].*$/im, '').trim();
+  const words = clean ? clean.split(/\s+/).filter(Boolean).length : 0;
+  const sentences = splitSentences(clean).length;
+  const seconds = words ? Math.round(words / 2.6 + 1.6) : 0;
+  const long = format === 'long';
+  const lo = long ? 400 : 85, hi = long ? 750 : 165;
+  const verdict = !words ? 'empty'
+    : words < lo ? 'short' : words > hi ? 'long' : 'good';
+  return { words, sentences, seconds, verdict, lo, hi, format: long ? 'long' : 'short' };
+}
+
+export function buildPublishPack(sb, opts = {}) {
+  const titleCase = String(sb.title || 'My Stickman Story').toLowerCase()
+    .replace(/\b\w/g, c => c.toUpperCase());
+  const hook = sb.scenes && sb.scenes[0] ? sb.scenes[0].narration : '';
+  const tags = sb.format === 'long'
+    ? '#stickman #animation #storytime #facelessyoutube'
+    : '#shorts #stickman #animation #storytime';
+  const lines = [
+    'TITLE',
+    titleCase + (sb.format === 'long' ? ' | Stickman Story' : ' #shorts'),
+    '',
+    'DESCRIPTION',
+    hook,
+    '',
+    'Made with ToonMint — a free stickman video maker: paste a story, get a video with captions, music and voiceover. https://toonmint.pages.dev/',
+  ];
+  if (opts.music) lines.push('', 'Music by Kevin MacLeod (CC BY 4.0) — incompetech.com');
+  lines.push('', 'TAGS / HASHTAGS', tags + ' #toonmint');
+  return lines.join('\n');
+}

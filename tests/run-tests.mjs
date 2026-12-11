@@ -164,5 +164,49 @@ test('rig: pose blending is a true midpoint', () => {
   assert.ok(Math.abs(m.shL - (a.shL + b.shL) / 2) < 1e-9);
 });
 
+
+/* --- 11 Dec: story library, script meter, publish pack --- */
+test('EXAMPLES: 12 original stories, unique ids, each builds a real storyboard', () => {
+  assert.strictEqual(E.EXAMPLES.length, 12);
+  assert.strictEqual(new Set(E.EXAMPLES.map(e => e.id)).size, 12);
+  for (const ex of E.EXAMPLES) {
+    const sb = E.buildStoryboard(ex.story, { format: 'short', title: ex.title });
+    assert.ok(sb.scenes.length >= 8, ex.id + ' scenes ' + sb.scenes.length);
+    assert.ok(sb.characters.length >= 1, ex.id + ' cast');
+    for (const s of sb.scenes) {
+      assert.ok(E.ACTION_IDS.includes(s.action) && E.STAGE_IDS.includes(s.stage), ex.id);
+    }
+  }
+});
+test('scriptStats: pacing estimate + honest verdicts', () => {
+  const empty = E.scriptStats('', 'short');
+  assert.strictEqual(empty.verdict, 'empty'); assert.strictEqual(empty.seconds, 0);
+  const good = E.scriptStats('word '.repeat(130), 'short');
+  assert.strictEqual(good.verdict, 'good');
+  assert.ok(good.seconds >= 45 && good.seconds <= 60, 'seconds ' + good.seconds);
+  assert.strictEqual(E.scriptStats('word '.repeat(40), 'short').verdict, 'short');
+  assert.strictEqual(E.scriptStats('word '.repeat(300), 'short').verdict, 'long');
+  assert.strictEqual(E.scriptStats('word '.repeat(500), 'long').verdict, 'good');
+  const cast = E.scriptStats('Characters: Ali, Sara\nAli ran home today.', 'short');
+  assert.strictEqual(cast.words, 4);
+});
+test('buildPublishPack: title, hook, music credit only when music used', () => {
+  const ex = E.EXAMPLES.find(e => e.id === 'escape');
+  const sb = E.buildStoryboard(ex.story, { format: 'short', title: ex.title });
+  const withMusic = E.buildPublishPack(sb, { music: true });
+  assert.ok(withMusic.includes('He Dug His Way Out'));
+  assert.ok(withMusic.includes('Kevin MacLeod'));
+  assert.ok(withMusic.includes('#shorts'));
+  const silent = E.buildPublishPack(sb, { music: false });
+  assert.ok(!silent.includes('Kevin MacLeod'));
+});
+
+test('buildStoryboard: explicit cast line does not eat the first scene', () => {
+  const sb = E.buildStoryboard('Characters: Mia\nMia was trapped inside a dark cave.\nShe pushed a heavy rock.\nMia ran outside and cheered.', {});
+  assert.strictEqual(sb.scenes.length, 3);
+  assert.ok(sb.scenes[0].narration.includes('dark cave'));
+  assert.strictEqual(sb.characters[0].name, 'Mia');
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

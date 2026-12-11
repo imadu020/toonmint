@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Stickman Video Maker — Turn a Story into a Stickman Video Free | ToonMint</title>
-<meta name="description" content="Free stickman video maker: paste any story and ToonMint builds a glowing stickman video from it — storyboard, consistent characters, captions, music and a real voiceover. Export MP4 in 9:16 for Shorts or 16:9. No drawing, no sign-up.">
+<title>Stickman Animation Maker — Turn a Story into a Video Free | ToonMint</title>
+<meta name="theme-color" content="#7A1E00">
+<meta name="description" content="Free stickman animation maker: paste a story, get a glowing stickman video with storyboard, captions, music and voiceover. Export MP4 9:16 or 16:9. No sign-up.">
 <link rel="canonical" href="https://toonmint.pages.dev/">
 <meta name="google-site-verification" content="4cG-Xgdo_r61ClE7yeh8MrbAPYSqcxFUXi9z2Y-alfo">
 <meta name="msvalidate.01" content="1E87C6B7FD19545AFC1FB12AB9DDC39A">
@@ -21,6 +22,7 @@ gtag('config', 'G-9315EXVFN3');
 <meta property="og:description" content="Paste a story, get a finished stickman video: scenes, actions, captions, music and voiceover, rendered in your browser. Free, no sign-up.">
 <meta property="og:url" content="https://toonmint.pages.dev/">
 <meta property="og:image" content="https://toonmint.pages.dev/assets/og.png">
+<meta property="og:image:alt" content="ToonMint — a glowing stickman character beside the words Stickman Video Maker">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Stickman Video Maker — Turn a Story into a Stickman Video | ToonMint">
 <meta name="twitter:description" content="Type a story → get a stickman video with captions, music and voiceover. 9:16 Shorts and 16:9, free in your browser.">
@@ -53,6 +55,10 @@ gtag('config', 'G-9315EXVFN3');
         "acceptedAnswer": { "@type": "Answer", "text": "Yes, if you choose one. Pick an English or Urdu voice and the export speaks each story line with a generated voice (Microsoft Edge voices, fetched line by line while you export), mixed with the music bed. You can also upload your own recorded narration instead. If the voice service cannot be reached, the export still finishes with music and captions and tells you plainly that no voiceover is in the file." } },
       { "@type": "Question", "name": "What formats can I export — Shorts or long videos?",
         "acceptedAnswer": { "@type": "Answer", "text": "Both. Short format is 1080×1920 (9:16) for YouTube Shorts, TikTok and Reels, paced to about a minute. Long format is 1920×1080 (16:9) for regular videos, up to about five minutes of story. Exports are MP4 (H.264) or WebM, rendered on your own device." } },
+      { "@type": "Question", "name": "Can I use ToonMint for a faceless YouTube channel?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Yes — that is the workflow it automates: write a story script, build the storyboard, export with voiceover and captions, then publish with the ready-made title, description and hashtags in the publish pack. No camera, no drawing and no account. Whether a channel earns depends on your stories and YouTube's own policies; ToonMint makes the videos, it cannot promise views or income." } },
+      { "@type": "Question", "name": "How long should my story script be?",
+        "acceptedAnswer": { "@type": "Answer", "text": "For a 9:16 Short, about 85 to 165 words fills a 35–65 second Short (roughly 130 for a full minute) at natural narration speed. For a 16:9 long video, about 400 to 750 words fills three to five minutes. The script meter under the story box counts your words and estimates the running time as you type." } },
       { "@type": "Question", "name": "Is ToonMint free? Do I need an account?",
         "acceptedAnswer": { "@type": "Answer", "text": "ToonMint is free and needs no account. Your story is processed in your browser and is not uploaded to ToonMint — the only exception is the optional generated voiceover, where each story line is sent to the voice service to be spoken when you export." } }
     ] }
@@ -68,8 +74,10 @@ gtag('config', 'G-9315EXVFN3');
   </a>
   <nav>
     <a href="#maker">Maker</a>
+    <a href="faceless-youtube-video-maker/">Faceless YouTube</a>
+    <a href="stickman-shorts-maker/">Shorts</a>
+    <a href="story-ideas/">Story ideas</a>
     <a href="how-it-works/">How it works</a>
-    <a href="export-guide/">Export guide</a>
     <a href="privacy/">Privacy</a>
     <a class="btn primary" href="#maker" style="text-decoration:none">Make a video</a>
   </nav>
@@ -110,10 +118,17 @@ gtag('config', 'G-9315EXVFN3');
         <button class="btn small" type="button" data-example="island">🏝️ Alone on the island</button>
         <button class="btn small" type="button" data-example="heist">💰 The heist that failed</button>
         <button class="btn small" type="button" data-example="climber">🏔️ The last climber</button>
+        <a class="btn small" href="story-ideas/" style="text-decoration:none">📚 All 12 ready stories</a>
       </div>
       <label class="fld">Story text <span class="small-note" id="wordCount"></span>
         <textarea id="storyInput" rows="11" placeholder="Write or paste your story here — one event per sentence works best. Name your hero (like “Arman…”) and ToonMint keeps the same character in every scene. Tip: start with a line like “Characters: Ali, Sara” to cast it yourself."></textarea>
       </label>
+      <div class="meter" id="scriptMeter" aria-live="polite">
+        <div class="bar"><div id="meterBar"></div></div>
+        <span id="meterText">Aim for 85–165 words for a Short.</span>
+      </div>
+      <p class="small-note"><span id="draftNote">Your draft saves automatically on this device.</span>
+      <button class="btn small" type="button" id="btnClearDraft">Forget saved draft</button></p>
       <div class="opt-grid">
         <label class="fld">Video title
           <input type="text" id="titleInput" maxlength="70" placeholder="HE DUG HIS WAY OUT">
@@ -194,9 +209,32 @@ gtag('config', 'G-9315EXVFN3');
       <button class="btn big" id="btnExportWebm" type="button" disabled>⬇ Export WebM</button>
     </div>
   </section>
+
+  <section class="publish-bar" id="publishSection" hidden>
+    <h3>Publish pack — title, description &amp; hashtags</h3>
+    <p class="small-note">Ready to paste into YouTube, TikTok or Reels. It updates from your storyboard and includes the music credit when a built-in track is selected. Edit the words to match your channel before posting.</p>
+    <label class="fld">Publish pack text
+      <textarea id="publishText" rows="11" readonly></textarea>
+    </label>
+    <div class="publish-btns">
+      <button class="btn primary" type="button" id="btnCopyPack">Copy publish pack</button>
+      <button class="btn" type="button" id="btnDownloadPack">Download .txt</button>
+    </div>
+  </section>
 </main>
 
 <div class="ad-slot" data-slot="in-content"></div>
+
+<section class="how-strip" aria-label="Guides">
+  <p class="eyebrow">Guides</p>
+  <h2>Make the videos people are searching for</h2>
+  <div class="guide-grid">
+    <a class="guide-card" href="faceless-youtube-video-maker/"><h3>Faceless YouTube video maker</h3><p>The full no-camera workflow: script, storyboard, voiceover, captions and a publish pack — plus honest notes on channel policies.</p><span class="go">Read the guide →</span></a>
+    <a class="guide-card" href="stickman-shorts-maker/"><h3>Stickman Shorts maker</h3><p>How long a Short script should be, how to write a 3-second hook, and the story shapes that fit 9:16.</p><span class="go">Read the guide →</span></a>
+    <a class="guide-card" href="stickman-explainer-video/"><h3>Stickman explainer videos</h3><p>Turn a lesson or a “how it works” topic into a clear narrated explainer, scene by scene.</p><span class="go">Read the guide →</span></a>
+    <a class="guide-card" href="story-ideas/"><h3>12 ready story ideas</h3><p>Original survival, moral, explainer and kids stories you can load into the maker in one tap and make your own.</p><span class="go">Browse stories →</span></a>
+  </div>
+</section>
 
 <section class="how-strip">
   <p class="eyebrow">How it works</p>
@@ -216,6 +254,8 @@ gtag('config', 'G-9315EXVFN3');
   <details><summary>Do I need to draw or animate anything?</summary><p>No. There are no drawing tools and no timeline. The stick figures are jointed rigs animated by maths — walking, running, climbing, swimming, digging, fighting and more — so motion is smooth and automatic. You can still tweak every scene's caption, action and place.</p></details>
   <details><summary>Does the exported video have a voiceover?</summary><p>Yes, if you choose one: English (US or GB) or Urdu voices speak each story line in the exported file, mixed with the music. Or upload your own recorded narration instead. If the voice service is unreachable at export time, the video still finishes with music and captions — and the page tells you plainly.</p></details>
   <details><summary>Shorts or long videos?</summary><p>Both. Short is 1080×1920 (9:16, about a minute) for Shorts, TikTok and Reels. Long is 1920×1080 (16:9) for regular videos, up to about five minutes of story.</p></details>
+  <details><summary>Can I use this for a faceless YouTube channel?</summary><p>Yes — write the script, build the storyboard, export with voiceover and captions, then use the publish pack for your title, description and hashtags. No camera and no account. Views and income depend on your stories and YouTube's policies; no tool can promise them. See the <a href="faceless-youtube-video-maker/">faceless YouTube guide</a>.</p></details>
+  <details><summary>How long should my script be?</summary><p>About <strong>85–165 words</strong> for a 35–65 second Short, and <strong>400–750 words</strong> for a 3–5 minute long video. The script meter under the story box counts words and estimates running time as you type. More in the <a href="stickman-shorts-maker/">Shorts guide</a>.</p></details>
   <details><summary>Is it free? Is my story uploaded?</summary><p>Free, no account. Your story is processed in your browser and never uploaded to ToonMint. The one exception: if you pick a generated voiceover, each story line is sent to the voice service to be spoken during export — see <a href="privacy/">privacy</a>.</p></details>
 </section>
 
@@ -244,7 +284,7 @@ gtag('config', 'G-9315EXVFN3');
 
 <div class="ad-slot" data-slot="page-bottom"></div>
 <footer>
-  <p><strong>ToonMint</strong> — a free stickman video maker from the WebMint fleet. Your story is animated and rendered on your own device; nothing is uploaded to ToonMint. Built-in music by Kevin MacLeod (CC BY 4.0) — see <a href="how-it-works/">how it works</a>, the <a href="export-guide/">export guide</a> and <a href="privacy/">privacy</a>. · <a href="/#all-our-websites">All our websites</a> · <a href="https://araplhn.org/4/61b58e6d25be57e93412f6c7ef01283a" target="_blank" rel="sponsored noopener">Sponsored</a></p>
+  <p><strong>ToonMint</strong> — a free stickman video maker from the WebMint fleet. Your story is animated and rendered on your own device; nothing is uploaded to ToonMint. Built-in music by Kevin MacLeod (CC BY 4.0) — see <a href="how-it-works/">how it works</a>, the <a href="export-guide/">export guide</a>, <a href="faceless-youtube-video-maker/">faceless YouTube</a>, <a href="stickman-shorts-maker/">Shorts</a>, <a href="stickman-explainer-video/">explainers</a>, <a href="story-ideas/">story ideas</a> and <a href="privacy/">privacy</a>. · <a href="/#all-our-websites">All our websites</a> · <a href="https://araplhn.org/4/61b58e6d25be57e93412f6c7ef01283a" target="_blank" rel="sponsored noopener">Sponsored</a></p>
 </footer>
 
 <div class="modal-back" id="exportModal">
